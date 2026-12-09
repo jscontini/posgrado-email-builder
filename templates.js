@@ -1,5 +1,71 @@
 // Estructuras de Plantillas de Email y Configuración de Bloques de la UNSAM
 
+function hexToRgb(hex) {
+  const clean = (hex || '').replace('#', '').trim();
+  if (!/^[0-9a-f]{6}$/i.test(clean)) return null;
+  return {
+    r: parseInt(clean.slice(0, 2), 16),
+    g: parseInt(clean.slice(2, 4), 16),
+    b: parseInt(clean.slice(4, 6), 16)
+  };
+}
+
+function rgbToHex({ r, g, b }) {
+  const clamp = (v) => Math.max(0, Math.min(255, Math.round(v)));
+  return '#' + [clamp(r), clamp(g), clamp(b)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+
+function mixRgb(c1, c2, weight2) {
+  const w1 = 1 - weight2;
+  return {
+    r: c1.r * w1 + c2.r * weight2,
+    g: c1.g * w1 + c2.g * weight2,
+    b: c1.b * w1 + c2.b * weight2
+  };
+}
+
+function getRelativeLuminance({ r, g, b }) {
+  const toLinear = (c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
+}
+
+function getCustomAlertPalette(hex) {
+  const rgb = hexToRgb(hex);
+  if (!rgb) return null;
+
+  const white = { r: 255, g: 255, b: 255 };
+  const black = { r: 0, g: 0, b: 0 };
+  const darkSlate = { r: 30, g: 41, b: 59 };
+  const lum = getRelativeLuminance(rgb);
+
+  if (lum > 0.50) {
+    // Colores pastel / claros (ej. fila 5 de la paleta EEyN)
+    return {
+      bgColor: rgbToHex(rgb),
+      borderColor: rgbToHex(mixRgb(rgb, black, 0.42)),
+      textColor: rgbToHex(mixRgb(rgb, black, 0.58)),
+      bodyColor: '#334155'
+    };
+  }
+
+  // Colores institucionales intensos o medios
+  const titleColor = lum > 0.30
+    ? rgbToHex(mixRgb(rgb, black, 0.38))
+    : lum > 0.16
+      ? rgbToHex(mixRgb(rgb, black, 0.25))
+      : rgbToHex(rgb);
+
+  return {
+    bgColor: rgbToHex(mixRgb(rgb, white, 0.88)),
+    borderColor: rgbToHex(rgb),
+    textColor: titleColor,
+    bodyColor: rgbToHex(mixRgb(rgb, darkSlate, 0.72))
+  };
+}
+
 export const BASE_LAYOUT = {
   header: `<!DOCTYPE html>
 <html lang="es">
@@ -76,7 +142,8 @@ export const BLOCK_TEMPLATES = {
   alert: {
     name: "Alerta de Estado",
     schema: {
-      alertType: { type: "select", label: "Tipo de Alerta", options: ["success", "danger", "warning", "info"] },
+      alertType: { type: "select", label: "Tipo de Alerta", options: ["success", "danger", "warning", "info", "custom"] },
+      alertColor: { type: "color", label: "Color de Alerta (Paleta EEyN)" },
       alertTitle: { type: "text", label: "Título de la Alerta" },
       alertContent: { type: "textarea", label: "Contenido (HTML permitido)" }
     },
@@ -86,7 +153,14 @@ export const BLOCK_TEMPLATES = {
       let textColor = "#991b1b";
       let bodyColor = "#7f1d1d";
 
-      if (data.alertType === "success") {
+      const customPalette = data.alertColor ? getCustomAlertPalette(data.alertColor) : null;
+
+      if (customPalette) {
+        bgColor = customPalette.bgColor;
+        borderColor = customPalette.borderColor;
+        textColor = customPalette.textColor;
+        bodyColor = customPalette.bodyColor;
+      } else if (data.alertType === "success") {
         bgColor = "#ecfdf5";
         borderColor = "#10b981";
         textColor = "#047857";

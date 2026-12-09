@@ -59,6 +59,7 @@ const BLOCK_DEFAULTS = {
   },
   alert: {
     alertType: "success",
+    alertColor: "",
     alertTitle: "Novedades Abiertas",
     alertContent: "El período de inscripciones se encuentra habilitado."
   },
@@ -563,12 +564,105 @@ function deleteBlock(blockId) {
   showToast(`Bloque "${BLOCK_TEMPLATES[type].name}" eliminado`, 'info');
 }
 
+// Etiquetas amigables para los tipos de alerta
+const ALERT_TYPE_LABELS = {
+  success: 'ÉXITO (VERDE)',
+  danger: 'ALERTA / CERRADA (ROJO)',
+  warning: 'IMPORTANTE (AMARILLO)',
+  info: 'INFORMATIVO (AZUL)',
+  custom: 'PERSONALIZADO (PALETA EEyN)'
+};
+
+// Verifica si una cadena está completamente envuelta en un único <div style="text-align: ...">...</div>
+function getSingleAlignWrapper(str) {
+  const trimmed = (str || '').trim();
+  const openMatch = trimmed.match(/^<div\s+style="text-align:\s*(left|center|right|justify);?">/i);
+  if (!openMatch || !/<\/div>$/i.test(trimmed)) return null;
+
+  const tagRegex = /<\/?div\b[^>]*>/gi;
+  let depth = 0;
+  let match;
+  while ((match = tagRegex.exec(trimmed)) !== null) {
+    if (match[0].toLowerCase().startsWith('</div')) {
+      depth--;
+    } else {
+      depth++;
+    }
+    if (depth === 0 && match.index + match[0].length < trimmed.length) {
+      return null;
+    }
+  }
+  if (depth !== 0) return null;
+
+  return {
+    align: openMatch[1].toLowerCase(),
+    inner: trimmed.slice(openMatch[0].length, trimmed.length - '</div>'.length)
+  };
+}
+
+// Actualiza el resaltado visual de los botones de alineación en la barra de formato
+function updateAlignmentButtonsState(wrapper, value) {
+  const wrapped = getSingleAlignWrapper(value);
+  const activeAlign = wrapped ? wrapped.align : null;
+  const alignButtons = wrapper.querySelectorAll('[data-format-btn^="align-"]');
+  alignButtons.forEach(btn => {
+    const btnAlign = btn.dataset.formatBtn.replace('align-', '');
+    if (activeAlign && btnAlign === activeAlign) {
+      btn.classList.add('bg-unsamPurple', 'text-white', 'border-unsamPink');
+      btn.classList.remove('bg-slate-800', 'text-slate-300', 'border-slate-700');
+    } else {
+      btn.classList.remove('bg-unsamPurple', 'text-white', 'border-unsamPink');
+      btn.classList.add('bg-slate-800', 'text-slate-300', 'border-slate-700');
+    }
+  });
+}
+
 // Helper para aplicar formato a la selección de texto en un input o textarea
 function applyFormatting(inputEl, formatType) {
   const start = inputEl.selectionStart;
   const end = inputEl.selectionEnd;
   const text = inputEl.value;
   const selectedText = text.substring(start, end);
+
+  const alignMap = {
+    'align-left': 'left',
+    'align-center': 'center',
+    'align-right': 'right',
+    'align-justify': 'justify'
+  };
+
+  if (alignMap[formatType]) {
+    const align = alignMap[formatType];
+    if (start === end) {
+      // Sin texto seleccionado: aplicar o cambiar la alineación de todo el campo
+      if (!text.trim()) {
+        const placeholder = 'texto';
+        const openTag = `<div style="text-align: ${align};">`;
+        inputEl.value = `${openTag}${placeholder}</div>`;
+        inputEl.focus();
+        inputEl.setSelectionRange(openTag.length, openTag.length + placeholder.length);
+      } else {
+        const wrapped = getSingleAlignWrapper(text);
+        const innerContent = wrapped ? wrapped.inner : text;
+        const newVal = `<div style="text-align: ${align};">${innerContent}</div>`;
+        inputEl.value = newVal;
+        inputEl.focus();
+        inputEl.setSelectionRange(0, newVal.length);
+      }
+    } else {
+      // Con texto seleccionado: aplicar o cambiar la alineación solo a la selección
+      const wrapped = getSingleAlignWrapper(selectedText);
+      const innerContent = wrapped ? wrapped.inner : selectedText;
+      const replacement = `<div style="text-align: ${align};">${innerContent}</div>`;
+      inputEl.value = text.substring(0, start) + replacement + text.substring(end);
+      inputEl.focus();
+      inputEl.setSelectionRange(start, start + replacement.length);
+    }
+
+    const event = new Event('input', { bubbles: true });
+    inputEl.dispatchEvent(event);
+    return;
+  }
   
   let prefix = '';
   let suffix = '';
@@ -673,7 +767,9 @@ function renderEditor() {
   // 11.A Renderizar los inputs comunes definidos en el schema
   Object.keys(tplConfig.schema).forEach(key => {
     const field = tplConfig.schema[key];
-    const value = block.data[key] || '';
+    const value = (block.type === 'alert' && key === 'alertType' && block.data.alertColor)
+      ? 'custom'
+      : (block.data[key] || '');
     const wrapper = document.createElement('div');
     wrapper.className = "space-y-1.5";
 
@@ -683,25 +779,43 @@ function renderEditor() {
     } else if (field.type === 'textarea') {
       inputHtml = `<textarea data-key="${key}" rows="4" class="w-full bg-editorDarkLighter border border-editorBorder hover:border-slate-500 focus:border-unsamPink text-slate-200 text-xs rounded-lg px-3 py-2 outline-none transition-colors resize-y">${escapeHtml(value)}</textarea>`;
     } else if (field.type === 'select') {
-      const optionsHtml = field.options.map(opt => `<option value="${opt}" ${value === opt ? 'selected' : ''}>${opt.toUpperCase()}</option>`).join('');
+      const optionsHtml = field.options.map(opt => {
+        const optLabel = (block.type === 'alert' && key === 'alertType' && ALERT_TYPE_LABELS[opt])
+          ? ALERT_TYPE_LABELS[opt]
+          : opt.toUpperCase();
+        return `<option value="${opt}" ${value === opt ? 'selected' : ''}>${optLabel}</option>`;
+      }).join('');
       inputHtml = `<select data-key="${key}" class="w-full bg-editorDarkLighter border border-editorBorder text-slate-200 text-xs rounded-lg px-3 py-2 outline-none cursor-pointer">${optionsHtml}</select>`;
     } else if (field.type === 'color') {
       inputHtml = renderColorPalette(key, value);
     }
 
-    const supportsFormatting = (field.type === 'textarea' || (field.type === 'text' && !key.toLowerCase().endsWith('url') && !key.toLowerCase().endsWith('alt') && !key.toLowerCase().endsWith('color')));
+    const supportsFormatting = (field.type === 'textarea' || (field.type === 'text' && !key.toLowerCase().endsWith('url') && !key.toLowerCase().endsWith('alt') && !key.toLowerCase().endsWith('color') && key !== 'height'));
     
     let labelHtml = '';
     if (supportsFormatting) {
       labelHtml = `
-        <div class="flex items-center justify-between">
+        <div class="space-y-1">
           <label class="block text-[11px] font-semibold text-slate-400">${field.label}</label>
-          <div class="flex items-center space-x-1">
+          <div class="flex flex-wrap items-center gap-1">
             <button type="button" data-format-btn="strong" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Negrita">B</button>
             <button type="button" data-format-btn="br" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer font-semibold" title="Salto de línea (br)">Salto</button>
             <button type="button" data-format-btn="italic" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
             <button type="button" data-format-btn="link" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace (Nueva ventana)">🔗</button>
             <button type="button" data-format-btn="list" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
+            <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
+            <button type="button" data-format-btn="align-left" data-target-key="${key}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
+              <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+            </button>
+            <button type="button" data-format-btn="align-center" data-target-key="${key}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Centrar">
+              <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="3.5" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="2" y="9" width="12" height="1.8" rx="0.5"/><rect x="4.5" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+            </button>
+            <button type="button" data-format-btn="align-right" data-target-key="${key}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la derecha">
+              <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="6" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="3" y="9" width="12" height="1.8" rx="0.5"/><rect x="8" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+            </button>
+            <button type="button" data-format-btn="align-justify" data-target-key="${key}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Justificar">
+              <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="14" height="1.8" rx="0.5"/><rect x="1" y="9" width="14" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="14" height="1.8" rx="0.5"/></svg>
+            </button>
           </div>
         </div>
       `;
@@ -722,6 +836,9 @@ function renderEditor() {
         btn.addEventListener('click', (e) => {
           const selectedColor = e.currentTarget.dataset.colorBtn;
           block.data[key] = selectedColor;
+          if (block.type === 'alert' && key === 'alertColor') {
+            block.data.alertType = 'custom';
+          }
           debounceRender();
           renderEditor(); // Volver a pintar para reflejar selección
         });
@@ -734,6 +851,11 @@ function renderEditor() {
         const picker = wrapper.querySelector(`[data-color-picker="${key}"]`);
         if (e.target.value.startsWith('#') && e.target.value.length === 7) {
           picker.value = e.target.value;
+          if (block.type === 'alert' && key === 'alertColor') {
+            block.data.alertType = 'custom';
+            const alertSelect = dynamicBlockForm.querySelector('select[data-key="alertType"]');
+            if (alertSelect) alertSelect.value = 'custom';
+          }
         }
         debounceRender();
       });
@@ -743,6 +865,11 @@ function renderEditor() {
       colorPicker.addEventListener('input', (e) => {
         block.data[key] = e.target.value;
         textInput.value = e.target.value;
+        if (block.type === 'alert' && key === 'alertColor') {
+          block.data.alertType = 'custom';
+          const alertSelect = dynamicBlockForm.querySelector('select[data-key="alertType"]');
+          if (alertSelect) alertSelect.value = 'custom';
+        }
         debounceRender();
       });
     } else {
@@ -755,12 +882,31 @@ function renderEditor() {
         if (block.type === 'header' && key === 'headerImageAlt') {
           state.emailTitle = e.target.value;
         }
+
+        // Sincronizar tipo de alerta con paleta de colores EEyN
+        if (block.type === 'alert' && key === 'alertType') {
+          if (e.target.value === 'custom') {
+            if (!block.data.alertColor) {
+              block.data.alertColor = '#6a3189';
+            }
+          } else {
+            block.data.alertColor = '';
+          }
+          debounceRender();
+          renderEditor();
+          return;
+        }
+
+        if (supportsFormatting) {
+          updateAlignmentButtonsState(wrapper, e.target.value);
+        }
         
         debounceRender();
       });
     }
 
     if (supportsFormatting) {
+      updateAlignmentButtonsState(wrapper, value);
       const formatButtons = wrapper.querySelectorAll('[data-format-btn]');
       formatButtons.forEach(btn => {
         btn.addEventListener('click', (e) => {
