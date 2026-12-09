@@ -1,5 +1,5 @@
 // Lógica del editor interactivo UNSAM Email Builder
-import { BASE_LAYOUT, BLOCK_TEMPLATES, DEFAULT_TEMPLATES } from './templates.js';
+import { BASE_LAYOUT, BLOCK_TEMPLATES, DEFAULT_TEMPLATES, DEFAULT_CURRICULUM_COLUMNS } from './templates.js';
 
 // Paleta de Colores Institucionales (Organizada por columnas en grilla de 4)
 const INSTITUTIONAL_COLORS = [
@@ -924,65 +924,184 @@ function renderEditor() {
     dynamicBlockForm.appendChild(wrapper);
   });
 
-  // 11.B Formulario especial para el Plan de Estudios (Tabla interactiva)
+  // 11.B Formulario especial para el Plan de Estudios (Tabla interactiva con columnas y filas dinámicas)
   if (block.type === 'curriculum') {
+    if (!Array.isArray(block.data.columns) || block.data.columns.length === 0) {
+      block.data.columns = DEFAULT_CURRICULUM_COLUMNS.map(c => ({ ...c }));
+    }
+    if (!Array.isArray(block.data.areas)) {
+      block.data.areas = [];
+    }
+
+    const cols = block.data.columns;
+
+    // --- SECCIÓN DE COLUMNAS ---
+    const columnsWrapper = document.createElement('div');
+    columnsWrapper.className = "mt-5 border-t border-editorBorder pt-4 space-y-2.5";
+
+    const colsListHtml = cols.map((col, colIdx) => `
+      <div class="flex items-center space-x-1.5" data-col-idx="${colIdx}">
+        <input type="text" value="${escapeHtml(col.label)}" data-col-label="${colIdx}" placeholder="Título de columna" class="flex-1 bg-editorDark border border-editorBorder hover:border-slate-500 focus:border-unsamPink text-slate-200 text-[11px] rounded px-2 py-1.5 outline-none min-w-0">
+        <button type="button" data-delete-col="${colIdx}" ${cols.length <= 1 ? 'disabled' : ''} class="px-2 py-1.5 rounded border text-[10px] font-bold transition-colors shrink-0 ${cols.length <= 1 ? 'bg-slate-900/40 border-slate-800 text-slate-600 cursor-not-allowed' : 'bg-slate-800/60 hover:bg-red-950 border-editorBorder hover:border-red-500/50 text-slate-400 hover:text-red-400 cursor-pointer'}" title="${cols.length <= 1 ? 'Debe quedar al menos 1 columna' : 'Eliminar columna'}">✕</button>
+      </div>
+    `).join('');
+
+    columnsWrapper.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Columnas de la tabla</h3>
+        <button type="button" id="btnAddCurriculumCol" class="px-2 py-1 bg-unsamPurple/40 hover:bg-unsamPurple border border-unsamPink/40 text-slate-100 text-[10px] font-semibold rounded transition-colors cursor-pointer">+ Columna</button>
+      </div>
+      <div class="space-y-1.5">
+        ${colsListHtml}
+      </div>
+    `;
+
+    // Evento agregar columna
+    columnsWrapper.querySelector('#btnAddCurriculumCol').addEventListener('click', () => {
+      const newKey = 'col_' + Date.now().toString(36);
+      block.data.columns.push({ key: newKey, label: 'Nueva columna', align: 'center' });
+      block.data.areas.forEach(area => {
+        (area.subjects || []).forEach(sub => {
+          if (sub[newKey] === undefined) sub[newKey] = '';
+        });
+      });
+      debounceRender();
+      renderEditor();
+      showToast('Columna agregada', 'success');
+    });
+
+    // Evento renombrar columna
+    columnsWrapper.querySelectorAll('[data-col-label]').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const idx = parseInt(e.target.dataset.colLabel);
+        const newLabel = e.target.value;
+        block.data.columns[idx].label = newLabel;
+        const colKey = block.data.columns[idx].key;
+        dynamicBlockForm.querySelectorAll(`[data-col-header="${colKey}"]`).forEach(span => {
+          span.textContent = newLabel || 'Columna';
+        });
+        debounceRender();
+      });
+    });
+
+    // Evento eliminar columna
+    columnsWrapper.querySelectorAll('[data-delete-col]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        if (block.data.columns.length <= 1) return;
+        const idx = parseInt(e.currentTarget.dataset.deleteCol);
+        const col = block.data.columns[idx];
+        if (!confirm(`¿Eliminar la columna "${col.label || col.key}" de toda la tabla?`)) return;
+
+        block.data.columns.splice(idx, 1);
+        block.data.areas.forEach(area => {
+          (area.subjects || []).forEach(sub => {
+            delete sub[col.key];
+          });
+        });
+        debounceRender();
+        renderEditor();
+        showToast(`Columna "${col.label || col.key}" eliminada`, 'info');
+      });
+    });
+
+    dynamicBlockForm.appendChild(columnsWrapper);
+
+    // --- SECCIÓN DE ÁREAS Y ASIGNATURAS ---
     const tableEditorWrapper = document.createElement('div');
     tableEditorWrapper.className = "mt-5 border-t border-editorBorder pt-4 space-y-4";
     tableEditorWrapper.innerHTML = `
-      <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Asignaturas por Áreas</h3>
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Asignaturas por Áreas</h3>
+        <button type="button" id="btnAddCurriculumArea" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-editorBorder hover:border-slate-500 text-slate-200 text-[10px] font-semibold rounded transition-colors cursor-pointer">+ Área</button>
+      </div>
     `;
 
+    tableEditorWrapper.querySelector('#btnAddCurriculumArea').addEventListener('click', () => {
+      const emptySub = {};
+      block.data.columns.forEach(c => { emptySub[c.key] = ''; });
+      block.data.areas.push({
+        name: `Nueva Área ${block.data.areas.length + 1}`,
+        totalLabel: 'Subtotal:',
+        totalHours: '',
+        totalCredits: '',
+        subjects: [emptySub]
+      });
+      debounceRender();
+      renderEditor();
+      showToast('Área agregada', 'success');
+    });
+
+    // Plantilla de grid dinámico para las columnas activas + botón borrar fila
+    const gridTemplateCols = cols.map((_, idx) => idx === 0 ? 'minmax(95px, 2fr)' : 'minmax(55px, 1fr)').join(' ') + ' 22px';
+    const minGridWidth = 95 + Math.max(0, cols.length - 1) * 61 + 28;
+    const hasTotalCol = cols.some(c => c.key === 'total');
+    const hasCreditsCol = cols.some(c => c.key === 'credits');
+    const showTotalHoursInput = hasTotalCol || (!hasTotalCol && !hasCreditsCol);
+    const showTotalCreditsInput = hasCreditsCol;
+    const totalsColCount = 1 + (showTotalHoursInput ? 1 : 0) + (showTotalCreditsInput ? 1 : 0);
+
     // Por cada área de asignaturas, renderizar su panel de campos editables
-    (block.data.areas || []).forEach((area, areaIdx) => {
+    block.data.areas.forEach((area, areaIdx) => {
       const areaPanel = document.createElement('div');
       areaPanel.className = "bg-editorDarkLighter border border-editorBorder rounded-lg p-3 space-y-3";
-      
-      let subjectsInputsHtml = area.subjects.map((sub, subIdx) => `
-        <div class="subject-grid-input gap-1.5" data-area="${areaIdx}" data-sub="${subIdx}">
-          <input type="text" value="${escapeHtml(sub.name)}" placeholder="Nombre" data-field="name" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full">
-          <input type="text" value="${escapeHtml(sub.duration)}" placeholder="Período" data-field="duration" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full text-center">
-          <input type="text" value="${escapeHtml(sub.weekly)}" placeholder="Semanal" data-field="weekly" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full text-center">
-          <input type="text" value="${escapeHtml(sub.total)}" placeholder="Total H." data-field="total" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full text-center">
-          <input type="text" value="${escapeHtml(sub.credits)}" placeholder="Créditos" data-field="credits" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full text-center">
-        </div>
-      `).join('');
+
+      const headersHtml = cols.map((col, idx) => `
+        <span data-col-header="${col.key}" class="${idx === 0 ? 'text-left' : 'text-center'} truncate" title="${escapeHtml(col.label)}">${escapeHtml(col.label || 'Col')}</span>
+      `).join('') + '<span></span>';
+
+      const subjectsInputsHtml = (area.subjects || []).map((sub, subIdx) => {
+        const inputsHtml = cols.map((col, idx) => `
+          <input type="text" value="${escapeHtml(sub[col.key] !== undefined ? sub[col.key] : '')}" placeholder="${escapeHtml(col.label)}" data-field="${col.key}" class="bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1.5 rounded outline-none w-full ${idx === 0 ? '' : 'text-center'}">
+        `).join('');
+
+        return `
+          <div class="items-center" style="display: grid; grid-template-columns: ${gridTemplateCols}; gap: 6px; min-width: ${minGridWidth}px;" data-area="${areaIdx}" data-sub="${subIdx}">
+            ${inputsHtml}
+            <button type="button" data-delete-sub="${subIdx}" class="w-[22px] h-[24px] rounded bg-slate-800/60 hover:bg-red-950 border border-editorBorder hover:border-red-500/50 text-slate-500 hover:text-red-400 text-[10px] flex items-center justify-center transition-colors cursor-pointer" title="Eliminar fila">✕</button>
+          </div>
+        `;
+      }).join('');
 
       areaPanel.innerHTML = `
         <div class="space-y-1.5">
-          <label class="block text-[10px] font-bold text-unsamPink uppercase">Área ${areaIdx + 1}</label>
+          <div class="flex items-center justify-between">
+            <label class="block text-[10px] font-bold text-unsamPink uppercase">Área ${areaIdx + 1}</label>
+            ${block.data.areas.length > 1 ? `<button type="button" data-delete-area="${areaIdx}" class="text-[10px] text-slate-500 hover:text-red-400 transition-colors cursor-pointer" title="Eliminar área">Eliminar área</button>` : ''}
+          </div>
           <input type="text" value="${escapeHtml(area.name)}" data-area-field="name" placeholder="Título del Área" class="w-full bg-editorDark border border-editorBorder hover:border-slate-500 focus:border-unsamPink text-slate-200 text-xs rounded-lg px-2.5 py-1.5 outline-none font-semibold">
         </div>
 
-        <div class="space-y-2 mt-2">
-          <div class="subject-grid-headers">
-            <span>Asignatura</span>
-            <span class="text-center">Duración</span>
-            <span class="text-center">Semanal</span>
-            <span class="text-center">Total H</span>
-            <span class="text-center">Crédito</span>
-          </div>
+        <div class="overflow-x-auto pb-1 mt-2">
           <div class="space-y-1.5">
-            ${subjectsInputsHtml}
+            <div class="text-[10px] font-bold text-slate-400 uppercase pb-1 border-b border-editorBorder/60" style="display: grid; grid-template-columns: ${gridTemplateCols}; gap: 6px; min-width: ${minGridWidth}px;">
+              ${headersHtml}
+            </div>
+            <div class="space-y-1.5">
+              ${subjectsInputsHtml}
+            </div>
           </div>
         </div>
 
-        <div class="grid grid-cols-3 gap-2 mt-2 pt-2 border-t border-editorBorder/50">
+        <button type="button" data-add-sub="${areaIdx}" class="w-full py-1 bg-slate-800/70 hover:bg-slate-700 border border-dashed border-editorBorder hover:border-slate-500 text-slate-300 hover:text-white text-[10px] font-medium rounded transition-colors cursor-pointer">+ Agregar materia</button>
+
+        <div class="gap-2 mt-2 pt-2 border-t border-editorBorder/50" style="display: grid; grid-template-columns: repeat(${totalsColCount}, minmax(0, 1fr));">
           <div>
             <label class="block text-[9px] text-slate-400 font-semibold">Etiqueta Total</label>
             <input type="text" value="${escapeHtml(area.totalLabel)}" data-area-field="totalLabel" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1 rounded outline-none">
           </div>
+          ${showTotalHoursInput ? `
           <div>
             <label class="block text-[9px] text-slate-400 font-semibold">Total Horas</label>
             <input type="text" value="${escapeHtml(area.totalHours)}" data-area-field="totalHours" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1 rounded outline-none text-center">
-          </div>
+          </div>` : ''}
+          ${showTotalCreditsInput ? `
           <div>
             <label class="block text-[9px] text-slate-400 font-semibold">Total Créditos</label>
             <input type="text" value="${escapeHtml(area.totalCredits)}" data-area-field="totalCredits" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] p-1 rounded outline-none text-center">
-          </div>
+          </div>` : ''}
         </div>
       `;
 
-      // Registrar los eventos para este panel de área
       // 1. Cambios en campos principales del área
       areaPanel.querySelectorAll('[data-area-field]').forEach(input => {
         input.addEventListener('input', (e) => {
@@ -1002,6 +1121,37 @@ function renderEditor() {
           debounceRender();
         });
       });
+
+      // 3. Agregar materia al área
+      areaPanel.querySelector('[data-add-sub]').addEventListener('click', () => {
+        const emptySub = {};
+        block.data.columns.forEach(c => { emptySub[c.key] = ''; });
+        block.data.areas[areaIdx].subjects.push(emptySub);
+        debounceRender();
+        renderEditor();
+      });
+
+      // 4. Eliminar materia del área
+      areaPanel.querySelectorAll('[data-delete-sub]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          const subIdx = parseInt(e.currentTarget.dataset.deleteSub);
+          block.data.areas[areaIdx].subjects.splice(subIdx, 1);
+          debounceRender();
+          renderEditor();
+        });
+      });
+
+      // 5. Eliminar área
+      const deleteAreaBtn = areaPanel.querySelector('[data-delete-area]');
+      if (deleteAreaBtn) {
+        deleteAreaBtn.addEventListener('click', () => {
+          if (!confirm(`¿Eliminar el área "${area.name || 'Área ' + (areaIdx + 1)}"?`)) return;
+          block.data.areas.splice(areaIdx, 1);
+          debounceRender();
+          renderEditor();
+          showToast('Área eliminada', 'info');
+        });
+      }
 
       tableEditorWrapper.appendChild(areaPanel);
     });

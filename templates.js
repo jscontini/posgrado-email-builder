@@ -66,6 +66,14 @@ function getCustomAlertPalette(hex) {
   };
 }
 
+export const DEFAULT_CURRICULUM_COLUMNS = [
+  { key: 'name', label: 'Cód. / Asignatura', align: 'left' },
+  { key: 'duration', label: 'Dedicación', align: 'center' },
+  { key: 'weekly', label: 'Semanal', align: 'center' },
+  { key: 'total', label: 'Total H.', align: 'center' },
+  { key: 'credits', label: 'Créditos', align: 'center' }
+];
+
 export const BASE_LAYOUT = {
   header: `<!DOCTYPE html>
 <html lang="es">
@@ -458,93 +466,175 @@ export const BLOCK_TEMPLATES = {
       totalHoursValue: { type: "text", label: "Valor Total Horas" },
       totalCreditsValue: { type: "text", label: "Valor Total Créditos" }
     },
-    // We will store the structure of areas in data.areas, editable in detail
+    // We will store the structure of areas in data.areas and columns in data.columns, editable in detail
     render: (data) => {
-      const areasRows = (data.areas || []).map(area => {
-        const subjectsHtml = (area.subjects || []).map((sub, index) => `
-          <tr style="font-size: 12px; color: #334155; ${index % 2 === 1 ? 'background-color: #f5f7fb;' : ''}">
-            <td style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${sub.name}
-            </td>
-            <td align="center" style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${sub.duration}
-            </td>
-            <td align="center" style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${sub.weekly}
-            </td>
-            <td align="center" style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${sub.total}
-            </td>
-            <td align="center" style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${sub.credits}
+      const cols = (Array.isArray(data.columns) && data.columns.length > 0)
+        ? data.columns
+        : DEFAULT_CURRICULUM_COLUMNS;
+      const colCount = cols.length;
+      const fontStack = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+      // Calcular anchos equilibrados según la cantidad de columnas activas
+      const getColWidth = (idx) => {
+        if (colCount === 1) return '100%';
+        const otherWidth = Math.floor(Math.min(22, 62 / (colCount - 1)));
+        if (idx === 0) return `${100 - otherWidth * (colCount - 1)}%`;
+        return `${otherWidth}%`;
+      };
+
+      const renderSummaryRow = ({ label, totalVal, creditsVal, rowStyle, labelStyle, valueStyle }) => {
+        const hasLabel = !!(label && String(label).trim());
+        const hasTotalVal = !!(totalVal && String(totalVal).trim());
+        const hasCreditsVal = !!(creditsVal && String(creditsVal).trim());
+        if (!hasLabel && !hasTotalVal && !hasCreditsVal) return '';
+
+        const totalColIdx = cols.findIndex(c => c.key === 'total');
+        const creditsColIdx = cols.findIndex(c => c.key === 'credits');
+        const valueIndices = [totalColIdx, creditsColIdx].filter(i => i !== -1);
+
+        // Si existen columnas de Total H. y/o Créditos, alinear valores debajo de ellas
+        if (valueIndices.length > 0) {
+          const firstValIdx = Math.min(...valueIndices);
+          const getValForCol = (col) => {
+            if (col.key === 'total') return totalVal || '';
+            if (col.key === 'credits') return creditsVal || '';
+            return '&nbsp;';
+          };
+
+          if (firstValIdx > 0) {
+            const trailingCells = cols.slice(firstValIdx).map(col => `
+              <td align="center" style="${valueStyle}">
+                ${getValForCol(col)}
+              </td>
+            `).join('');
+
+            return `
+              <tr style="${rowStyle}">
+                <td colspan="${firstValIdx}" align="right" style="${labelStyle}">
+                  ${label || ''}
+                </td>
+                ${trailingCells}
+              </tr>
+            `;
+          }
+
+          // Caso borde: la columna total/credits quedó en el índice 0
+          const allCells = cols.map((col, idx) => {
+            const val = getValForCol(col);
+            const content = idx === 0 && hasLabel ? `${label} ${val}`.trim() : val;
+            return `<td align="center" style="${valueStyle}">${content || '&nbsp;'}</td>`;
+          }).join('');
+          return `<tr style="${rowStyle}">${allCells}</tr>`;
+        }
+
+        // Si se eliminaron tanto Total H. como Créditos
+        const combined = [totalVal, creditsVal].filter(v => v && String(v).trim()).join(' / ');
+        if (colCount === 1) {
+          const singleText = [label, combined].filter(Boolean).join(' ');
+          return `
+            <tr style="${rowStyle}">
+              <td align="right" style="${valueStyle}">
+                ${singleText}
+              </td>
+            </tr>
+          `;
+        }
+        if (combined) {
+          return `
+            <tr style="${rowStyle}">
+              <td colspan="${colCount - 1}" align="right" style="${labelStyle}">
+                ${label || ''}
+              </td>
+              <td align="center" style="${valueStyle}">
+                ${combined}
+              </td>
+            </tr>
+          `;
+        }
+        return `
+          <tr style="${rowStyle}">
+            <td colspan="${colCount}" align="right" style="${labelStyle}">
+              ${label || ''}
             </td>
           </tr>
-        `).join('');
+        `;
+      };
+
+      const headersHtml = cols.map((col, idx) => {
+        const alignAttr = idx === 0 && col.align !== 'center' && col.align !== 'right' ? '' : `align="${col.align || 'center'}"`;
+        return `
+          <td ${alignAttr} style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; width: ${getColWidth(idx)}; font-family: ${fontStack};">
+            ${col.label || ''}
+          </td>
+        `;
+      }).join('');
+
+      const areasRows = (data.areas || []).map(area => {
+        const subjectsHtml = (area.subjects || []).map((sub, index) => {
+          const cellsHtml = cols.map((col, idx) => {
+            const alignAttr = idx === 0 && col.align !== 'center' && col.align !== 'right' ? '' : `align="${col.align || 'center'}"`;
+            return `
+              <td ${alignAttr} style="padding: 7px 10px; border-bottom: 1px solid #c6d5ed; font-family: ${fontStack};">
+                ${sub[col.key] !== undefined && sub[col.key] !== null ? sub[col.key] : ''}
+              </td>
+            `;
+          }).join('');
+
+          return `
+            <tr style="font-size: 12px; color: #334155; ${index % 2 === 1 ? 'background-color: #f5f7fb;' : ''}">
+              ${cellsHtml}
+            </tr>
+          `;
+        }).join('');
+
+        const areaSubtotalHtml = renderSummaryRow({
+          label: area.totalLabel,
+          totalVal: area.totalHours,
+          creditsVal: area.totalCredits,
+          rowStyle: `font-size: 11px; font-weight: bold; color: ${data.groupTextColor || '#575ea7'}; background-color: #f5f7fb;`,
+          labelStyle: `padding: 6px 10px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; font-family: ${fontStack};`,
+          valueStyle: `padding: 6px 10px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; font-weight: bold; color: ${data.groupTextColor || '#254194'}; font-family: ${fontStack};`
+        });
 
         return `
           <!-- GRUPO: ${area.name} -->
           <tr style="background-color: ${data.groupBgColor || '#c6d5ed'}; color: ${data.groupTextColor || '#254194'}; font-weight: bold; font-size: 11px;">
-            <td colspan="5" style="padding: 8px 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; border-top: 1px solid ${data.groupBgColor || '#96a8d5'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+            <td colspan="${colCount}" style="padding: 8px 10px; text-transform: uppercase; letter-spacing: 0.5px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; border-top: 1px solid ${data.groupBgColor || '#96a8d5'}; font-family: ${fontStack};">
               ${area.name}
             </td>
           </tr>
           ${subjectsHtml}
-          <tr style="font-size: 11px; font-weight: bold; color: ${data.groupTextColor || '#575ea7'}; background-color: #f5f7fb;">
-            <td colspan="3" align="right" style="padding: 6px 10px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${area.totalLabel}
-            </td>
-            <td align="center" style="padding: 6px 10px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; font-weight: bold; color: ${data.groupTextColor || '#254194'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${area.totalHours}
-            </td>
-            <td align="center" style="padding: 6px 10px; border-bottom: 1px solid ${data.groupBgColor || '#96a8d5'}; font-weight: bold; color: ${data.groupTextColor || '#254194'}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-              ${area.totalCredits}
-            </td>
-          </tr>
+          ${areaSubtotalHtml}
         `;
       }).join('');
+
+      const grandTotalHtml = renderSummaryRow({
+        label: data.totalHoursText,
+        totalVal: data.totalHoursValue,
+        creditsVal: data.totalCreditsValue,
+        rowStyle: `background-color: ${data.headerBgColor || '#254194'}; color: #ffffff; font-weight: bold; font-size: 13px;`,
+        labelStyle: `padding: 10px; font-family: ${fontStack};`,
+        valueStyle: `padding: 10px; font-weight: bold; font-family: ${fontStack};`
+      });
 
       return `
       <!-- Plan de Estudios y Carga Horaria -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-          <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: 0 40px 30px 40px; font-family: ${fontStack};">
+          <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: ${fontStack};">
             ${data.sectionTitle}
           </div>
 
-          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid ${data.groupBgColor || '#96a8d5'}; border-radius: 4px; overflow: hidden; border-collapse: collapse; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border: 1px solid ${data.groupBgColor || '#96a8d5'}; border-radius: 4px; overflow: hidden; border-collapse: collapse; font-family: ${fontStack};">
             <!-- Encabezados Tabla -->
             <tr style="background-color: ${data.headerBgColor || '#254194'}; color: #ffffff; font-weight: bold; font-size: 12px;">
-              <td style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                Cód. / Asignatura
-              </td>
-              <td align="center" style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; width: 18%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                Dedicación
-              </td>
-              <td align="center" style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; width: 14%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                Semanal
-              </td>
-              <td align="center" style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; width: 14%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                Total H.
-              </td>
-              <td align="center" style="padding: 8px 10px; font-weight: bold; border-bottom: 1.5px solid #974594; width: 14%; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                Créditos
-              </td>
+              ${headersHtml}
             </tr>
             
             ${areasRows}
 
             <!-- RESUMEN TOTAL -->
-            <tr style="background-color: ${data.headerBgColor || '#254194'}; color: #ffffff; font-weight: bold; font-size: 13px;">
-              <td colspan="3" align="right" style="padding: 10px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                ${data.totalHoursText}
-              </td>
-              <td align="center" style="padding: 10px; font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                ${data.totalHoursValue}
-              </td>
-              <td align="center" style="padding: 10px; font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                ${data.totalCreditsValue}
-              </td>
-            </tr>
+            ${grandTotalHtml}
           </table>
         </td>
       </tr>`;
