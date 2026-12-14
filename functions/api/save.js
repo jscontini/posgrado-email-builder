@@ -1,4 +1,4 @@
-import { BASE_LAYOUT, BLOCK_TEMPLATES, DEFAULT_TEMPLATES } from '../../templates.js';
+import { BASE_LAYOUT, BLOCK_TEMPLATES, DEFAULT_TEMPLATES, renderBaseHeader } from '../../templates.js';
 
 // Memoria caché temporal en caso de que KV no esté configurado (desarrollo local sin binding)
 const localMemoryCache = new Map();
@@ -126,7 +126,7 @@ function compileHtmlOnServer(data) {
   }).join('\n');
 
   const emailTitle = data.emailTitle || 'Template UNSAM';
-  const headerHtml = BASE_LAYOUT.header.replace('{{emailTitle}}', emailTitle);
+  const headerHtml = renderBaseHeader(emailTitle, data.layout);
   
   return `${headerHtml}\n${blocksCompiledHtml}\n${BASE_LAYOUT.footer}`;
 }

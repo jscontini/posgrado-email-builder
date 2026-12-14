@@ -178,16 +178,29 @@
           </button>
         </div>
 
-        <div class="flex items-center space-x-3 text-xs text-slate-400">
-          <span class="flex items-center space-x-1">
-            <span class="font-semibold text-slate-300">Ancho:</span>
-            <span>650px</span>
-          </span>
-          <span class="h-3 w-px bg-editorBorder"></span>
-          <span class="flex items-center space-x-1">
-            <span class="font-semibold text-slate-300">Compatibilidad:</span>
-            <span>Outlook, Gmail, Apple Mail</span>
-          </span>
+        <div class="flex items-center space-x-2.5 text-xs text-slate-400">
+          <label class="flex items-center space-x-1.5" title="Ancho máximo de la tarjeta del correo">
+            <span class="font-semibold text-slate-300 text-[11px]">Ancho:</span>
+            <select id="layoutEmailWidth" class="bg-editorDarkLighter border border-editorBorder hover:border-slate-500 text-slate-200 text-[11px] rounded px-1.5 py-0.5 outline-none cursor-pointer">
+              <option value="600px">600px</option>
+              <option value="650px" selected>650px</option>
+              <option value="700px">700px</option>
+              <option value="750px">750px</option>
+              <option value="800px">800px</option>
+              <option value="100%">100%</option>
+            </select>
+          </label>
+          <span class="h-3.5 w-px bg-editorBorder"></span>
+          <label class="flex items-center space-x-1" title="Margen exterior superior e inferior (fondo celeste)">
+            <span class="font-semibold text-slate-300 text-[11px]">Margen V:</span>
+            <input type="number" id="layoutOuterPaddingY" min="0" max="120" step="5" value="40" class="w-12 bg-editorDarkLighter border border-editorBorder hover:border-slate-500 text-slate-200 text-[11px] rounded px-1.5 py-0.5 outline-none text-center">
+            <span class="text-[10px] text-slate-500">px</span>
+          </label>
+          <label class="flex items-center space-x-1" title="Margen exterior izquierdo y derecho (fondo celeste)">
+            <span class="font-semibold text-slate-300 text-[11px]">Margen H:</span>
+            <input type="number" id="layoutOuterPaddingX" min="0" max="120" step="5" value="10" class="w-12 bg-editorDarkLighter border border-editorBorder hover:border-slate-500 text-slate-200 text-[11px] rounded px-1.5 py-0.5 outline-none text-center">
+            <span class="text-[10px] text-slate-500">px</span>
+          </label>
         </div>
       </div>
 
@@ -195,13 +208,13 @@
       <div class="flex-1 overflow-y-auto p-12 flex justify-center items-start min-h-0 bg-slate-900/40">
         
         <!-- Vista de Diseño (Sortable Canvas) -->
-        <div id="designCanvasWrapper" class="w-[670px] bg-slate-100 p-2.5 rounded-xl border border-slate-300 shadow-2xl relative transition-all">
+        <div id="designCanvasWrapper" class="w-[670px] max-w-full bg-slate-100 p-2.5 rounded-xl border border-slate-300 shadow-2xl relative transition-all">
           <div class="text-[10px] text-slate-400 uppercase tracking-widest font-semibold text-center mb-2 select-none">
             ÁREA DE ARRASTRE (CANVAS)
           </div>
           
-          <!-- Contenedor Principal que imita la estructura de tabla original de 650px -->
-          <table width="650" cellpadding="0" cellspacing="0" border="0" class="mx-auto bg-white border border-[#c6d5ed] rounded-lg overflow-hidden" style="border-collapse: separate;">
+          <!-- Contenedor Principal que imita la estructura de tabla original -->
+          <table id="designCanvasTable" width="650" cellpadding="0" cellspacing="0" border="0" class="mx-auto bg-white border border-[#c6d5ed] rounded-lg overflow-hidden" style="border-collapse: separate; width: 650px; max-width: 100%;">
             <!-- Contenedor de bloques donde actúa SortableJS -->
             <tbody id="sortableBlocksContainer" class="min-h-[400px] block w-full">
               <!-- Bloques instanciados dinámicamente -->
@@ -210,7 +223,7 @@
         </div>
 
         <!-- Vista Previa (Iframe para aislamiento completo de HTML) -->
-        <div id="previewCanvasWrapper" class="w-[670px] h-full bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-300 hidden">
+        <div id="previewCanvasWrapper" class="w-full max-w-[920px] h-full bg-white rounded-xl shadow-2xl overflow-hidden border border-slate-300 hidden">
           <iframe id="previewIframe" class="w-full h-full border-0 bg-white"></iframe>
         </div>
       </div>

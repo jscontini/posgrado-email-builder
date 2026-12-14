@@ -1,5 +1,14 @@
 // Lógica del editor interactivo UNSAM Email Builder
-import { BASE_LAYOUT, BLOCK_TEMPLATES, DEFAULT_TEMPLATES, DEFAULT_CURRICULUM_COLUMNS } from './templates.js';
+import {
+  BASE_LAYOUT,
+  BLOCK_TEMPLATES,
+  DEFAULT_TEMPLATES,
+  DEFAULT_CURRICULUM_COLUMNS,
+  DEFAULT_LAYOUT_OPTIONS,
+  BLOCK_DEFAULT_SPACING,
+  SUBBOX_SUPPORTED_BLOCKS,
+  renderBaseHeader
+} from './templates.js';
 
 // Paleta de Colores Institucionales (Organizada por columnas en grilla de 4)
 const INSTITUTIONAL_COLORS = [
@@ -16,7 +25,8 @@ let state = {
   blocks: [],
   selectedBlockId: null,
   viewMode: 'design', // 'design' | 'preview'
-  emailTitle: ''
+  emailTitle: '',
+  layout: { ...DEFAULT_LAYOUT_OPTIONS }
 };
 
 // Referencias a elementos del DOM
@@ -24,8 +34,12 @@ const templateBaseSelector = document.getElementById('templateBaseSelector');
 const addBlocksContainer = document.getElementById('addBlocksContainer');
 const sortableBlocksContainer = document.getElementById('sortableBlocksContainer');
 const designCanvasWrapper = document.getElementById('designCanvasWrapper');
+const designCanvasTable = document.getElementById('designCanvasTable');
 const previewCanvasWrapper = document.getElementById('previewCanvasWrapper');
 const previewIframe = document.getElementById('previewIframe');
+const layoutEmailWidth = document.getElementById('layoutEmailWidth');
+const layoutOuterPaddingY = document.getElementById('layoutOuterPaddingY');
+const layoutOuterPaddingX = document.getElementById('layoutOuterPaddingX');
 const tabDesign = document.getElementById('tabDesign');
 const tabPreview = document.getElementById('tabPreview');
 const dynamicBlockForm = document.getElementById('dynamicBlockForm');
@@ -207,6 +221,7 @@ function getEffectiveBaseTemplate(templateId) {
         name: (defaultTpl ? defaultTpl.name : templateId),
         isCustomBase: true,
         emailTitle: parsed.emailTitle || (defaultTpl ? defaultTpl.emailTitle : ''),
+        layout: parsed.layout || null,
         blocks: parsed.blocks || []
       };
     } catch (e) {
@@ -215,6 +230,43 @@ function getEffectiveBaseTemplate(templateId) {
   }
 
   return defaultTpl;
+}
+
+// Sincronizar controles globales de ancho y margen con el estado y el canvas de diseño
+function applyCanvasLayoutStyles() {
+  const widthCss = state.layout.emailWidth || DEFAULT_LAYOUT_OPTIONS.emailWidth;
+  if (designCanvasWrapper && designCanvasTable) {
+    if (widthCss === '100%') {
+      designCanvasWrapper.style.width = '100%';
+      designCanvasWrapper.style.maxWidth = '920px';
+      designCanvasTable.style.width = '100%';
+      designCanvasTable.setAttribute('width', '100%');
+    } else {
+      const px = parseInt(widthCss, 10) || 650;
+      designCanvasWrapper.style.width = `${px + 20}px`;
+      designCanvasWrapper.style.maxWidth = '100%';
+      designCanvasTable.style.width = `${px}px`;
+      designCanvasTable.setAttribute('width', String(px));
+    }
+  }
+}
+
+function syncLayoutControlsToUI() {
+  if (layoutEmailWidth) {
+    const w = state.layout.emailWidth || DEFAULT_LAYOUT_OPTIONS.emailWidth;
+    if ([...layoutEmailWidth.options].some(o => o.value === w)) {
+      layoutEmailWidth.value = w;
+    } else {
+      layoutEmailWidth.value = DEFAULT_LAYOUT_OPTIONS.emailWidth;
+    }
+  }
+  if (layoutOuterPaddingY) {
+    layoutOuterPaddingY.value = state.layout.outerPaddingY ?? DEFAULT_LAYOUT_OPTIONS.outerPaddingY;
+  }
+  if (layoutOuterPaddingX) {
+    layoutOuterPaddingX.value = state.layout.outerPaddingX ?? DEFAULT_LAYOUT_OPTIONS.outerPaddingX;
+  }
+  applyCanvasLayoutStyles();
 }
 
 // Mostrar u ocultar el botón de restablecer base
@@ -324,6 +376,29 @@ function setupEventListeners() {
   if (btnResetBase) {
     btnResetBase.addEventListener('click', resetCurrentBaseTemplate);
   }
+
+  // Controles globales de ancho y márgenes exteriores
+  if (layoutEmailWidth) {
+    layoutEmailWidth.addEventListener('change', (e) => {
+      state.layout.emailWidth = e.target.value;
+      applyCanvasLayoutStyles();
+      if (state.viewMode === 'preview') updatePreview();
+    });
+  }
+  if (layoutOuterPaddingY) {
+    layoutOuterPaddingY.addEventListener('input', (e) => {
+      const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+      state.layout.outerPaddingY = val;
+      if (state.viewMode === 'preview') updatePreview();
+    });
+  }
+  if (layoutOuterPaddingX) {
+    layoutOuterPaddingX.addEventListener('input', (e) => {
+      const val = Math.max(0, parseInt(e.target.value, 10) || 0);
+      state.layout.outerPaddingX = val;
+      if (state.viewMode === 'preview') updatePreview();
+    });
+  }
 }
 
 // Fijar el diseño actual del canvas como plantilla base
@@ -335,6 +410,7 @@ function setCurrentDesignAsBase() {
     const payload = {
       templateId: templateId,
       emailTitle: state.emailTitle,
+      layout: { ...state.layout },
       blocks: JSON.parse(JSON.stringify(state.blocks)),
       updatedAt: new Date().toISOString()
     };
@@ -367,6 +443,10 @@ function loadTemplate(templateId) {
   if (!baseTpl) return;
 
   state.emailTitle = baseTpl.emailTitle;
+  state.layout = baseTpl.layout
+    ? { ...DEFAULT_LAYOUT_OPTIONS, ...baseTpl.layout }
+    : { ...DEFAULT_LAYOUT_OPTIONS };
+  syncLayoutControlsToUI();
   
   // Clonar en profundidad los bloques por defecto para evitar mutaciones directas
   state.blocks = baseTpl.blocks.map(b => ({
@@ -1158,6 +1238,249 @@ function renderEditor() {
 
     dynamicBlockForm.appendChild(tableEditorWrapper);
   }
+
+  // 11.C Sub-cajas internas para bloques con cajas/tarjetas
+  if (SUBBOX_SUPPORTED_BLOCKS.includes(block.type)) {
+    if (!Array.isArray(block.data.subBoxes)) {
+      block.data.subBoxes = [];
+    }
+
+    const subBoxesWrapper = document.createElement('div');
+    subBoxesWrapper.className = "mt-5 border-t border-editorBorder pt-4 space-y-3";
+    subBoxesWrapper.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Sub-cajas internas</h3>
+        <button type="button" id="btnAddSubBox" class="px-2 py-1 bg-unsamPurple/40 hover:bg-unsamPurple border border-unsamPink/40 text-slate-100 text-[10px] font-semibold rounded transition-colors cursor-pointer">+ Sub-caja</button>
+      </div>
+    `;
+
+    subBoxesWrapper.querySelector('#btnAddSubBox').addEventListener('click', () => {
+      block.data.subBoxes.push({
+        id: 'subbox_' + Math.random().toString(36).substr(2, 7),
+        target: block.type === 'generalInfo' ? 'card3' : 'main',
+        style: 'border-left',
+        accentColor: '#6a3189',
+        title: 'DESTACADO / SUB-CAJA',
+        content: 'Ingresá aquí el contenido de esta sub-caja.'
+      });
+      debounceRender();
+      renderEditor();
+      showToast('Sub-caja agregada', 'success');
+    });
+
+    if (block.data.subBoxes.length === 0) {
+      const emptyNote = document.createElement('p');
+      emptyNote.className = "text-[11px] text-slate-500 italic";
+      emptyNote.textContent = "Sin sub-cajas. Usá «+ Sub-caja» para agregar un recuadro interno dentro de esta caja.";
+      subBoxesWrapper.appendChild(emptyNote);
+    }
+
+    const buildMiniToolbar = (targetId) => `
+      <div class="flex flex-wrap items-center gap-1">
+        <button type="button" data-format-btn="strong" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Negrita">B</button>
+        <button type="button" data-format-btn="br" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer font-semibold" title="Salto de línea (br)">Salto</button>
+        <button type="button" data-format-btn="italic" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
+        <button type="button" data-format-btn="link" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace">🔗</button>
+        <button type="button" data-format-btn="list" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
+        <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
+        <button type="button" data-format-btn="align-left" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
+          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+        </button>
+        <button type="button" data-format-btn="align-center" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Centrar">
+          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="3.5" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="2" y="9" width="12" height="1.8" rx="0.5"/><rect x="4.5" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+        </button>
+        <button type="button" data-format-btn="align-right" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la derecha">
+          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="6" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="3" y="9" width="12" height="1.8" rx="0.5"/><rect x="8" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+        </button>
+        <button type="button" data-format-btn="align-justify" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Justificar">
+          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="14" height="1.8" rx="0.5"/><rect x="1" y="9" width="14" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="14" height="1.8" rx="0.5"/></svg>
+        </button>
+      </div>
+    `;
+
+    block.data.subBoxes.forEach((sb, sbIdx) => {
+      const sbCard = document.createElement('div');
+      sbCard.className = "bg-editorDarkLighter border border-editorBorder rounded-lg p-3 space-y-2.5";
+
+      const currentAccent = (sb.accentColor || '#6a3189').toLowerCase();
+      const swatchesHtml = INSTITUTIONAL_COLORS.map(color => {
+        const isSel = currentAccent === color.toLowerCase();
+        return `<button type="button" data-sb-color="${color}" style="background-color: ${color};" class="w-full h-5 rounded border ${isSel ? 'border-unsamPink ring-1 ring-unsamPink scale-105' : 'border-editorBorder hover:border-slate-400'} transition-all cursor-pointer" title="${color}"></button>`;
+      }).join('');
+
+      const targetSelectHtml = block.type === 'generalInfo' ? `
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Ubicación</label>
+          <select data-sb-field="target" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[11px] rounded px-2 py-1.5 outline-none cursor-pointer">
+            <option value="card3" ${(sb.target || 'card3') === 'card3' ? 'selected' : ''}>Ficha de Horarios (Inferior)</option>
+            <option value="card1" ${sb.target === 'card1' ? 'selected' : ''}>Ficha 1 (Izquierda)</option>
+            <option value="card2" ${sb.target === 'card2' ? 'selected' : ''}>Ficha 2 (Derecha)</option>
+          </select>
+        </div>
+      ` : '';
+
+      sbCard.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-bold text-unsamPink uppercase">Sub-caja ${sbIdx + 1}</span>
+          <button type="button" data-delete-sb="${sbIdx}" class="text-[10px] text-slate-500 hover:text-red-400 font-semibold transition-colors cursor-pointer" title="Eliminar sub-caja">✕ Eliminar</button>
+        </div>
+
+        ${targetSelectHtml}
+
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Estilo visual</label>
+          <select data-sb-field="style" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[11px] rounded px-2 py-1.5 outline-none cursor-pointer">
+            <option value="border-left" ${(sb.style || 'border-left') === 'border-left' ? 'selected' : ''}>Borde izquierdo destacado</option>
+            <option value="boxed" ${sb.style === 'boxed' ? 'selected' : ''}>Recuadro con fondo suave</option>
+          </select>
+        </div>
+
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Color (Paleta EEyN)</label>
+          <div class="grid grid-cols-5 gap-1 mb-1.5">
+            ${swatchesHtml}
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <input type="text" data-sb-field="accentColor" value="${escapeHtml(sb.accentColor || '#6a3189')}" placeholder="#6a3189" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] rounded px-2 py-1 outline-none">
+            <input type="color" data-sb-picker="accentColor" value="${/^#[0-9a-f]{6}$/i.test(sb.accentColor || '') ? sb.accentColor : '#6a3189'}" class="w-7 h-6 rounded border border-editorBorder bg-transparent cursor-pointer p-0">
+          </div>
+        </div>
+
+        <div class="space-y-1" data-sb-format-group="title">
+          <label class="block text-[10px] font-semibold text-slate-400">Título (opcional)</label>
+          ${buildMiniToolbar('title')}
+          <input type="text" data-sb-field="title" value="${escapeHtml(sb.title || '')}" placeholder="Ej. SEMANA PRESENCIAL INTENSIVA" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none">
+        </div>
+
+        <div class="space-y-1" data-sb-format-group="content">
+          <label class="block text-[10px] font-semibold text-slate-400">Contenido (HTML permitido)</label>
+          ${buildMiniToolbar('content')}
+          <textarea data-sb-field="content" rows="3" placeholder="Escribí el contenido..." class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none resize-y">${escapeHtml(sb.content || '')}</textarea>
+        </div>
+      `;
+
+      // Eliminar sub-caja
+      sbCard.querySelector('[data-delete-sb]').addEventListener('click', () => {
+        if (!confirm(`¿Eliminar la Sub-caja ${sbIdx + 1}?`)) return;
+        block.data.subBoxes.splice(sbIdx, 1);
+        debounceRender();
+        renderEditor();
+        showToast('Sub-caja eliminada', 'info');
+      });
+
+      // Paleta de colores de sub-caja
+      sbCard.querySelectorAll('[data-sb-color]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          block.data.subBoxes[sbIdx].accentColor = e.currentTarget.dataset.sbColor;
+          debounceRender();
+          renderEditor();
+        });
+      });
+
+      const sbColorPicker = sbCard.querySelector('[data-sb-picker="accentColor"]');
+      const sbColorInput = sbCard.querySelector('input[data-sb-field="accentColor"]');
+      if (sbColorPicker && sbColorInput) {
+        sbColorPicker.addEventListener('input', (e) => {
+          block.data.subBoxes[sbIdx].accentColor = e.target.value;
+          sbColorInput.value = e.target.value;
+          debounceRender();
+        });
+      }
+
+      // Campos de la sub-caja
+      sbCard.querySelectorAll('[data-sb-field]').forEach(el => {
+        el.addEventListener('input', (e) => {
+          const fieldName = e.target.dataset.sbField;
+          block.data.subBoxes[sbIdx][fieldName] = e.target.value;
+          if (fieldName === 'accentColor' && /^#[0-9a-f]{6}$/i.test(e.target.value) && sbColorPicker) {
+            sbColorPicker.value = e.target.value;
+          }
+          const fmtGroup = e.target.closest('[data-sb-format-group]');
+          if (fmtGroup) updateAlignmentButtonsState(fmtGroup, e.target.value);
+          debounceRender();
+        });
+      });
+
+      // Barra de formato para título y contenido de la sub-caja
+      sbCard.querySelectorAll('[data-sb-format-group]').forEach(group => {
+        const fieldName = group.dataset.sbFormatGroup;
+        const inputEl = group.querySelector(`[data-sb-field="${fieldName}"]`);
+        if (inputEl) updateAlignmentButtonsState(group, inputEl.value);
+        group.querySelectorAll('[data-format-btn]').forEach(btn => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (inputEl) applyFormatting(inputEl, e.currentTarget.dataset.formatBtn);
+          });
+        });
+      });
+
+      subBoxesWrapper.appendChild(sbCard);
+    });
+
+    dynamicBlockForm.appendChild(subBoxesWrapper);
+  }
+
+  // 11.D Controles de Espaciado (Margen / Padding por bloque)
+  if (block.type !== 'lineBreak') {
+    const defSpacing = BLOCK_DEFAULT_SPACING[block.type] || { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
+    const hasCardPadding = defSpacing.cardPadding !== undefined;
+
+    const getValOrDefault = (k) => (block.data[k] !== undefined && block.data[k] !== null && block.data[k] !== '') ? block.data[k] : defSpacing[k];
+
+    const spacingWrapper = document.createElement('div');
+    spacingWrapper.className = "mt-5 border-t border-editorBorder pt-4 space-y-2.5";
+    spacingWrapper.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">Espaciado (Margen / Padding)</h3>
+        <button type="button" id="btnResetBlockSpacing" class="text-[10px] text-slate-400 hover:text-unsamPink font-medium transition-colors cursor-pointer" title="Restablecer espaciado original de este bloque">Restablecer</button>
+      </div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Arriba (px)</label>
+          <input type="number" min="0" max="120" step="5" data-spacing-key="paddingTop" value="${getValOrDefault('paddingTop')}" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none text-center">
+        </div>
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Abajo (px)</label>
+          <input type="number" min="0" max="120" step="5" data-spacing-key="paddingBottom" value="${getValOrDefault('paddingBottom')}" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none text-center">
+        </div>
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Izquierda (px)</label>
+          <input type="number" min="0" max="120" step="5" data-spacing-key="paddingLeft" value="${getValOrDefault('paddingLeft')}" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none text-center">
+        </div>
+        <div>
+          <label class="block text-[10px] text-slate-400 mb-0.5">Derecha (px)</label>
+          <input type="number" min="0" max="120" step="5" data-spacing-key="paddingRight" value="${getValOrDefault('paddingRight')}" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none text-center">
+        </div>
+      </div>
+      ${hasCardPadding ? `
+      <div>
+        <label class="block text-[10px] text-slate-400 mb-0.5">Padding interno de la caja (px)</label>
+        <input type="number" min="0" max="60" step="2" data-spacing-key="cardPadding" value="${getValOrDefault('cardPadding')}" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none text-center">
+      </div>` : ''}
+    `;
+
+    spacingWrapper.querySelectorAll('[data-spacing-key]').forEach(input => {
+      input.addEventListener('input', (e) => {
+        const sKey = e.target.dataset.spacingKey;
+        const raw = e.target.value;
+        block.data[sKey] = raw === '' ? '' : Math.max(0, parseInt(raw, 10) || 0);
+        debounceRender();
+      });
+    });
+
+    spacingWrapper.querySelector('#btnResetBlockSpacing').addEventListener('click', () => {
+      delete block.data.paddingTop;
+      delete block.data.paddingRight;
+      delete block.data.paddingBottom;
+      delete block.data.paddingLeft;
+      delete block.data.cardPadding;
+      debounceRender();
+      renderEditor();
+      showToast('Espaciado del bloque restablecido', 'info');
+    });
+
+    dynamicBlockForm.appendChild(spacingWrapper);
+  }
 }
 
 // 12. Debounce para evitar renderizados excesivos en tiempo real mientras el usuario escribe
@@ -1212,8 +1535,8 @@ function compileFinalHTML() {
     return config.render(block.data);
   }).join('\n');
 
-  // Reemplazar variables globales (como el título del email) en la estructura base
-  let headerHtml = BASE_LAYOUT.header.replace('{{emailTitle}}', state.emailTitle || 'Template UNSAM');
+  // Construir cabecera con el título y las opciones globales de ancho/márgenes
+  const headerHtml = renderBaseHeader(state.emailTitle || 'Template UNSAM', state.layout);
   
   return `${headerHtml}\n${blocksCompiledHtml}\n${BASE_LAYOUT.footer}`;
 }
@@ -1263,6 +1586,7 @@ async function saveToCloudflareKV() {
   const payload = {
     templateId: state.currentTemplateId,
     emailTitle: state.emailTitle,
+    layout: { ...state.layout },
     blocks: state.blocks
   };
 
@@ -1330,10 +1654,17 @@ async function loadFromCloudflareKV() {
       state.currentTemplateId = config.templateId || 'finanzas_abiertas';
       templateBaseSelector.value = state.currentTemplateId;
       state.emailTitle = config.emailTitle || '';
+      state.layout = config.layout
+        ? { ...DEFAULT_LAYOUT_OPTIONS, ...config.layout }
+        : { ...DEFAULT_LAYOUT_OPTIONS };
+      syncLayoutControlsToUI();
       state.blocks = config.blocks || [];
       state.selectedBlockId = null;
       renderCanvas();
       renderEditor();
+      if (state.viewMode === 'preview') {
+        updatePreview();
+      }
       showToast('Configuración local cargada con éxito', 'success');
       saveStatusDetail.textContent = 'Trabajando en modo local';
       saveStatusDetail.className = 'text-[10px] text-amber-500';
@@ -1360,6 +1691,10 @@ async function loadFromCloudflareKV() {
       state.currentTemplateId = config.templateId || 'finanzas_abiertas';
       templateBaseSelector.value = state.currentTemplateId;
       state.emailTitle = config.emailTitle || '';
+      state.layout = config.layout
+        ? { ...DEFAULT_LAYOUT_OPTIONS, ...config.layout }
+        : { ...DEFAULT_LAYOUT_OPTIONS };
+      syncLayoutControlsToUI();
       state.blocks = config.blocks.map(b => ({
         id: b.id || generateId(),
         type: b.type,
@@ -1546,6 +1881,7 @@ async function setHistoryItemAsBase(item) {
       const basePayload = {
         templateId: targetTemplateId,
         emailTitle: payload.emailTitle || '',
+        layout: payload.layout || null,
         blocks: payload.blocks,
         updatedAt: new Date().toISOString()
       };

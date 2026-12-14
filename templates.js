@@ -74,19 +74,133 @@ export const DEFAULT_CURRICULUM_COLUMNS = [
   { key: 'credits', label: 'Créditos', align: 'center' }
 ];
 
-export const BASE_LAYOUT = {
-  header: `<!DOCTYPE html>
+export const DEFAULT_LAYOUT_OPTIONS = {
+  emailWidth: '650px',
+  outerPaddingY: 40,
+  outerPaddingX: 10
+};
+
+export const BLOCK_DEFAULT_SPACING = {
+  header:         { paddingTop: 0,  paddingRight: 0,  paddingBottom: 0,  paddingLeft: 0 },
+  subheader:      { paddingTop: 0,  paddingRight: 0,  paddingBottom: 0,  paddingLeft: 0 },
+  intro:          { paddingTop: 40, paddingRight: 40, paddingBottom: 25, paddingLeft: 40 },
+  alert:          { paddingTop: 0,  paddingRight: 40, paddingBottom: 25, paddingLeft: 40, cardPadding: 15 },
+  generalInfo:    { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 16 },
+  targetAudience: { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40 },
+  about:          { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40 },
+  admission:      { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 15 },
+  curriculum:     { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40 },
+  tuition:        { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 20 },
+  bannerImage:    { paddingTop: 0,  paddingRight: 0,  paddingBottom: 0,  paddingLeft: 0 },
+  cta:            { paddingTop: 30, paddingRight: 40, paddingBottom: 30, paddingLeft: 40 },
+  closing:        { paddingTop: 40, paddingRight: 40, paddingBottom: 20, paddingLeft: 40 },
+  signature:      { paddingTop: 0,  paddingRight: 0,  paddingBottom: 0,  paddingLeft: 0 },
+  footer:         { paddingTop: 25, paddingRight: 40, paddingBottom: 40, paddingLeft: 40 },
+  singleButton:   { paddingTop: 10, paddingRight: 40, paddingBottom: 25, paddingLeft: 40 },
+  infoBox:        { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 15 }
+};
+
+export const SUBBOX_SUPPORTED_BLOCKS = ['generalInfo', 'alert', 'tuition', 'infoBox', 'admission'];
+
+function getPaddingNum(val, fallback) {
+  if (val === undefined || val === null || val === '') return fallback;
+  const num = Number(val);
+  return Number.isFinite(num) && num >= 0 ? num : fallback;
+}
+
+function getBlockPaddingCss(blockType, data = {}) {
+  const def = BLOCK_DEFAULT_SPACING[blockType] || { paddingTop: 0, paddingRight: 0, paddingBottom: 0, paddingLeft: 0 };
+  const top = getPaddingNum(data.paddingTop, def.paddingTop);
+  const right = getPaddingNum(data.paddingRight, def.paddingRight);
+  const bottom = getPaddingNum(data.paddingBottom, def.paddingBottom);
+  const left = getPaddingNum(data.paddingLeft, def.paddingLeft);
+  return `${top}px ${right}px ${bottom}px ${left}px`;
+}
+
+function getCardPaddingCss(blockType, data = {}, horizontalExtra = 0) {
+  const def = BLOCK_DEFAULT_SPACING[blockType] || {};
+  const pad = getPaddingNum(data.cardPadding, def.cardPadding ?? 16);
+  if (horizontalExtra && (data.cardPadding === undefined || data.cardPadding === null || data.cardPadding === '')) {
+    return `${pad}px ${pad + horizontalExtra}px`;
+  }
+  return `${pad}px`;
+}
+
+function renderSubBoxes(subBoxes, targetFilter = null) {
+  if (!Array.isArray(subBoxes) || subBoxes.length === 0) return '';
+  const items = targetFilter
+    ? subBoxes.filter(sb => (sb.target || 'card3') === targetFilter)
+    : subBoxes;
+  if (items.length === 0) return '';
+
+  const fontStack = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+  return items.map(sb => {
+    const accentHex = sb.accentColor || '#6a3189';
+    const palette = getCustomAlertPalette(accentHex) || {
+      bgColor: '#f5f7fb',
+      borderColor: '#6a3189',
+      textColor: '#6a3189',
+      bodyColor: '#475569'
+    };
+
+    const titleHtml = (sb.title && String(sb.title).trim())
+      ? `<div style="font-size: 11px; font-weight: 700; color: ${palette.textColor}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: ${sb.content && String(sb.content).trim() ? '4px' : '0'}; font-family: ${fontStack};">${sb.title}</div>`
+      : '';
+
+    const contentHtml = (sb.content && String(sb.content).trim())
+      ? `<div style="font-size: 13px; color: #475569; line-height: 1.5; font-family: ${fontStack};">${sb.content}</div>`
+      : '';
+
+    if (sb.style === 'boxed') {
+      return `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 12px; background-color: ${palette.bgColor}; border: 1px solid ${palette.borderColor}; border-left: 4px solid ${palette.borderColor}; border-radius: 4px; border-collapse: separate;">
+          <tr>
+            <td style="padding: 10px 14px; font-family: ${fontStack};">
+              ${titleHtml}
+              ${contentHtml}
+            </td>
+          </tr>
+        </table>
+      `;
+    }
+
+    // Estilo por defecto: borde izquierdo destacado (limpio y elegante)
+    return `
+      <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 12px; border-collapse: separate;">
+        <tr>
+          <td style="border-left: 3px solid ${palette.borderColor}; padding: 2px 0 2px 12px; font-family: ${fontStack};">
+            ${titleHtml}
+            ${contentHtml}
+          </td>
+        </tr>
+      </table>
+    `;
+  }).join('');
+}
+
+export function renderBaseHeader(emailTitle, layoutOptions = {}) {
+  const widthCss = (layoutOptions && layoutOptions.emailWidth) ? String(layoutOptions.emailWidth).trim() : DEFAULT_LAYOUT_OPTIONS.emailWidth;
+  const widthAttr = widthCss.endsWith('%') ? widthCss : String(parseInt(widthCss, 10) || 650);
+  const outerY = getPaddingNum(layoutOptions?.outerPaddingY, DEFAULT_LAYOUT_OPTIONS.outerPaddingY);
+  const outerX = getPaddingNum(layoutOptions?.outerPaddingX, DEFAULT_LAYOUT_OPTIONS.outerPaddingX);
+
+  return `<!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{{emailTitle}}</title>
+  <title>${emailTitle || 'Template UNSAM'}</title>
 </head>
 <body style="margin: 0; padding: 0; background-color: #f0f4fa; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale;">
-  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0f4fa; width: 100%; margin: 0; padding: 40px 0;">
+  <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f0f4fa; width: 100%; margin: 0; padding: ${outerY}px 0;">
     <tr>
-      <td align="center" style="padding: 0 10px;">
-        <table width="650" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; width: 650px; max-width: 100%; border-radius: 8px; border: 1px solid #c6d5ed; border-collapse: separate; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);">`,
+      <td align="center" style="padding: 0 ${outerX}px;">
+        <table width="${widthAttr}" cellpadding="0" cellspacing="0" border="0" style="background-color: #ffffff; width: ${widthCss}; max-width: 100%; border-radius: 8px; border: 1px solid #c6d5ed; border-collapse: separate; overflow: hidden; box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);">`;
+}
+
+export const BASE_LAYOUT = {
+  header: renderBaseHeader('{{emailTitle}}', DEFAULT_LAYOUT_OPTIONS),
   footer: `        </table>
       </td>
     </tr>
@@ -105,8 +219,8 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Cabecera (Header con Imagen) -->
       <tr>
-        <td style="background-color: #254194; padding: 0; text-align: center;">
-          <img src="${data.headerImageUrl}" alt="${data.headerImageAlt}" width="650" style="display: block; width: 650px; max-width: 100%; height: auto; border: 0;" />
+        <td style="background-color: #254194; padding: ${getBlockPaddingCss('header', data)}; text-align: center;">
+          <img src="${data.headerImageUrl}" alt="${data.headerImageAlt}" width="650" style="display: block; width: 100%; max-width: 100%; height: auto; border: 0;" />
         </td>
       </tr>`
   },
@@ -120,8 +234,8 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Imagen Secundaria Cabecera -->
       <tr>
-        <td style="padding: 0; text-align: center; background-color: #ffffff;">
-          <img src="${data.subHeaderImageUrl}" alt="${data.subHeaderImageAlt}" width="650" style="display: block; width: 650px; max-width: 100%; height: auto; border: 0;" />
+        <td style="padding: ${getBlockPaddingCss('subheader', data)}; text-align: center; background-color: #ffffff;">
+          <img src="${data.subHeaderImageUrl}" alt="${data.subHeaderImageAlt}" width="650" style="display: block; width: 100%; max-width: 100%; height: auto; border: 0;" />
         </td>
       </tr>`
   },
@@ -136,7 +250,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Introducción y Saludo -->
       <tr>
-        <td style="padding: 40px 40px 25px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('intro', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 16px; color: ${data.saludoColor || '#254194'}; font-weight: 600; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.saludo}
           </div>
@@ -188,16 +302,17 @@ export const BLOCK_TEMPLATES = {
       return `
       <!-- Alerta de Estado -->
       <tr>
-        <td style="padding: 0 40px 25px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('alert', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${bgColor}; border-left: 4px solid ${borderColor}; border-radius: 4px; border-collapse: separate;">
             <tr>
-              <td style="padding: 15px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td style="padding: ${getCardPaddingCss('alert', data, 5)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <div style="font-weight: 700; color: ${textColor}; font-size: 14px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.alertTitle}
                 </div>
                 <div style="color: ${bodyColor}; font-size: 14px; line-height: 1.5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.alertContent}
                 </div>
+                ${renderSubBoxes(data.subBoxes)}
               </td>
             </tr>
           </table>
@@ -227,7 +342,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Información General y Cursada -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
@@ -236,7 +351,7 @@ export const BLOCK_TEMPLATES = {
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom: 15px; border-collapse: separate;">
             <tr>
               <!-- Columna 1 -->
-              <td width="48%" valign="top" style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td width="48%" valign="top" style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: ${getCardPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <div style="font-size: 11px; font-weight: bold; color: ${data.cardLabelColor || '#974594'}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card1Label}
                 </div>
@@ -246,13 +361,14 @@ export const BLOCK_TEMPLATES = {
                 <div style="font-size: 13px; color: #475569; line-height: 1.4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card1Text}
                 </div>
+                ${renderSubBoxes(data.subBoxes, 'card1')}
               </td>
 
               <!-- Espaciador -->
               <td width="4%">&nbsp;</td>
 
               <!-- Columna 2 -->
-              <td width="48%" valign="top" style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td width="48%" valign="top" style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: ${getCardPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <div style="font-size: 11px; font-weight: bold; color: ${data.cardLabelColor || '#974594'}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card2Label}
                 </div>
@@ -262,6 +378,7 @@ export const BLOCK_TEMPLATES = {
                 <div style="font-size: 13px; color: #475569; line-height: 1.4; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card2Text}
                 </div>
+                ${renderSubBoxes(data.subBoxes, 'card2')}
               </td>
             </tr>
           </table>
@@ -269,7 +386,7 @@ export const BLOCK_TEMPLATES = {
           <!-- Ficha de Horarios Detallados -->
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
             <tr>
-              <td style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: 16px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: ${getCardPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <div style="font-size: 11px; font-weight: bold; color: ${data.cardLabelColor || '#974594'}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card3Label}
                 </div>
@@ -287,6 +404,7 @@ export const BLOCK_TEMPLATES = {
                     </td>
                   </tr>
                 </table>
+                ${renderSubBoxes(data.subBoxes, 'card3')}
                 <div style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.card3Footer}
                 </div>
@@ -334,7 +452,7 @@ export const BLOCK_TEMPLATES = {
       return `
       <!-- ¿A quién está dirigido? -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('targetAudience', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
@@ -365,7 +483,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Propósito y Enfoque -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('about', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
@@ -413,7 +531,7 @@ export const BLOCK_TEMPLATES = {
       return `
       <!-- Requisitos de Admisión y Documentación -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('admission', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
@@ -439,13 +557,14 @@ export const BLOCK_TEMPLATES = {
           <!-- Cuadro Alerta de Títulos Extranjeros -->
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: ${data.alertBgColor || '#dfcce3'}; border-left: 4px solid ${data.alertBorderColor || '#974594'}; border-radius: 4px; border-collapse: separate;">
             <tr>
-              <td style="padding: 15px 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td style="padding: ${getCardPaddingCss('admission', data, 5)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <div style="font-weight: 700; color: ${data.alertTitleColor || '#6a3189'}; font-size: 13px; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 5px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.extraInfoTitle}
                 </div>
                 <div style="color: #475569; font-size: 13px; line-height: 1.5; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                   ${data.extraInfoText}
                 </div>
+                ${renderSubBoxes(data.subBoxes)}
               </td>
             </tr>
           </table>
@@ -620,7 +739,7 @@ export const BLOCK_TEMPLATES = {
       return `
       <!-- Plan de Estudios y Carga Horaria -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: ${fontStack};">
+        <td style="padding: ${getBlockPaddingCss('curriculum', data)}; font-family: ${fontStack};">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: ${fontStack};">
             ${data.sectionTitle}
           </div>
@@ -663,14 +782,14 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Aranceles y Medios de Pago -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('tuition', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 18px; color: ${data.titleColor || '#6a3189'}; font-weight: 700; border-bottom: 2px solid #c6d5ed; padding-bottom: 8px; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
 
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; overflow: hidden; border-collapse: separate;">
             <tr>
-              <td style="padding: 20px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+              <td style="padding: ${getCardPaddingCss('tuition', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
                 <table width="100%" cellpadding="0" cellspacing="0" border="0">
                   <tr>
                     <!-- Columna Residentes -->
@@ -723,6 +842,7 @@ export const BLOCK_TEMPLATES = {
                     </td>
                   </tr>
                 </table>
+                ${renderSubBoxes(data.subBoxes)}
               </td>
             </tr>
           </table>
@@ -739,8 +859,8 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Imagen Intermedia Banner -->
       <tr>
-        <td style="padding: 0; text-align: center; background-color: #ffffff;">
-          <img src="${data.bannerImageUrl}" alt="${data.bannerImageAlt}" width="650" style="display: block; width: 650px; max-width: 100%; height: auto; border: 0;" />
+        <td style="padding: ${getBlockPaddingCss('bannerImage', data)}; text-align: center; background-color: #ffffff;">
+          <img src="${data.bannerImageUrl}" alt="${data.bannerImageAlt}" width="650" style="display: block; width: 100%; max-width: 100%; height: auto; border: 0;" />
         </td>
       </tr>`
   },
@@ -765,7 +885,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Enlaces de Interés y WhatsApp (Llamados a la Acción) -->
       <tr>
-        <td style="padding: 30px 40px 30px 40px; text-align: center; background-color: #f5f7fb; border-top: 1px solid #c6d5ed; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('cta', data)}; text-align: center; background-color: #f5f7fb; border-top: 1px solid #c6d5ed; border-bottom: 1px solid #c6d5ed; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 16px; font-weight: bold; color: ${data.titleColor || '#6a3189'}; margin-bottom: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.sectionTitle}
           </div>
@@ -831,7 +951,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Cierre y Firma -->
       <tr>
-        <td style="padding: 40px 40px 20px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('closing', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <div style="font-size: 14px; color: #475569; margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
             ${data.closingText}
           </div>
@@ -848,8 +968,8 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Bloque de Firma Imagen -->
       <tr>
-        <td style="padding: 0; text-align: center; background-color: #ffffff;">
-          <img src="${data.signatureImageUrl}" alt="${data.signatureImageAlt}" width="650" style="display: block; width: 650px; max-width: 100%; height: auto; border: 0;" />
+        <td style="padding: ${getBlockPaddingCss('signature', data)}; text-align: center; background-color: #ffffff;">
+          <img src="${data.signatureImageUrl}" alt="${data.signatureImageAlt}" width="650" style="display: block; width: 100%; max-width: 100%; height: auto; border: 0;" />
         </td>
       </tr>`
   },
@@ -866,7 +986,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Pie de Página (Redes y Legal) -->
       <tr>
-        <td style="padding: 25px 40px 40px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('footer', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
             <tr>
               <td align="center" style="font-size: 12px; color: #94a3b8; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -902,7 +1022,7 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Botón de Acceso CTA -->
       <tr>
-        <td align="center" style="padding: 10px 40px 25px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td align="center" style="padding: ${getBlockPaddingCss('singleButton', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <table border="0" cellpadding="0" cellspacing="0" style="border-collapse: separate; width: 100%; max-width: 400px;">
             <tr>
               <td align="center" style="background-color: ${data.btnBgColor || '#254194'}; border-radius: 4px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -924,11 +1044,12 @@ export const BLOCK_TEMPLATES = {
     render: (data) => `
       <!-- Cuadro de Aclaración Institucional (footnote) -->
       <tr>
-        <td style="padding: 0 40px 30px 40px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+        <td style="padding: ${getBlockPaddingCss('infoBox', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; border-collapse: separate;">
             <tr>
-              <td style="padding: 15px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 12.5px; color: #64748b; line-height: 1.5; text-align: justify;">
+              <td style="padding: ${getCardPaddingCss('infoBox', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; font-size: 12.5px; color: #64748b; line-height: 1.5; text-align: justify;">
                 ${data.text}
+                ${renderSubBoxes(data.subBoxes)}
               </td>
             </tr>
           </table>
