@@ -97,10 +97,11 @@ export const BLOCK_DEFAULT_SPACING = {
   signature:      { paddingTop: 0,  paddingRight: 0,  paddingBottom: 0,  paddingLeft: 0 },
   footer:         { paddingTop: 25, paddingRight: 40, paddingBottom: 40, paddingLeft: 40 },
   singleButton:   { paddingTop: 10, paddingRight: 40, paddingBottom: 25, paddingLeft: 40 },
-  infoBox:        { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 15 }
+  infoBox:        { paddingTop: 0,  paddingRight: 40, paddingBottom: 30, paddingLeft: 40, cardPadding: 15 },
+  customBox:      { paddingTop: 0,  paddingRight: 40, paddingBottom: 25, paddingLeft: 40, cardPadding: 16 }
 };
 
-export const SUBBOX_SUPPORTED_BLOCKS = ['generalInfo', 'alert', 'tuition', 'infoBox', 'admission'];
+export const SUBBOX_SUPPORTED_BLOCKS = ['generalInfo', 'alert', 'tuition', 'infoBox', 'admission', 'customBox'];
 
 function getPaddingNum(val, fallback) {
   if (val === undefined || val === null || val === '') return fallback;
@@ -136,6 +137,44 @@ function renderSubBoxes(subBoxes, targetFilter = null) {
   const fontStack = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
 
   return items.map(sb => {
+    const hasTitle = !!(sb.title && String(sb.title).trim());
+    const hasContent = !!(sb.content && String(sb.content).trim());
+
+    // Estilo: Línea de aclaración (span / texto simple sin color ni borde)
+    if (sb.style === 'span') {
+      const titleSpan = hasTitle
+        ? `<span style="font-weight: 600; color: #475569; font-family: ${fontStack};">${sb.title}${hasContent ? ' ' : ''}</span>`
+        : '';
+      const contentSpan = hasContent
+        ? `<span style="color: #64748b; font-family: ${fontStack};">${sb.content}</span>`
+        : '';
+      return `
+        <div style="margin-top: 8px; font-size: 12px; line-height: 1.5; color: #64748b; font-family: ${fontStack};">
+          ${titleSpan}${contentSpan}
+        </div>
+      `;
+    }
+
+    // Estilo: Sub-caja sin color (neutra, sin color de acento)
+    if (sb.style === 'neutral') {
+      const neutralTitleHtml = hasTitle
+        ? `<div style="font-size: 11px; font-weight: 700; color: #334155; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: ${hasContent ? '4px' : '0'}; font-family: ${fontStack};">${sb.title}</div>`
+        : '';
+      const neutralContentHtml = hasContent
+        ? `<div style="font-size: 13px; color: #475569; line-height: 1.5; font-family: ${fontStack};">${sb.content}</div>`
+        : '';
+      return `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 12px; border: 1px solid #e2e8f0; border-radius: 4px; border-collapse: separate;">
+          <tr>
+            <td style="padding: 10px 14px; font-family: ${fontStack};">
+              ${neutralTitleHtml}
+              ${neutralContentHtml}
+            </td>
+          </tr>
+        </table>
+      `;
+    }
+
     const accentHex = sb.accentColor || '#6a3189';
     const palette = getCustomAlertPalette(accentHex) || {
       bgColor: '#f5f7fb',
@@ -144,11 +183,11 @@ function renderSubBoxes(subBoxes, targetFilter = null) {
       bodyColor: '#475569'
     };
 
-    const titleHtml = (sb.title && String(sb.title).trim())
-      ? `<div style="font-size: 11px; font-weight: 700; color: ${palette.textColor}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: ${sb.content && String(sb.content).trim() ? '4px' : '0'}; font-family: ${fontStack};">${sb.title}</div>`
+    const titleHtml = hasTitle
+      ? `<div style="font-size: 11px; font-weight: 700; color: ${palette.textColor}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: ${hasContent ? '4px' : '0'}; font-family: ${fontStack};">${sb.title}</div>`
       : '';
 
-    const contentHtml = (sb.content && String(sb.content).trim())
+    const contentHtml = hasContent
       ? `<div style="font-size: 13px; color: #475569; line-height: 1.5; font-family: ${fontStack};">${sb.content}</div>`
       : '';
 
@@ -177,6 +216,15 @@ function renderSubBoxes(subBoxes, targetFilter = null) {
       </table>
     `;
   }).join('');
+}
+
+export function getGeneralInfoBullets(data = {}) {
+  if (Array.isArray(data.card3Bullets)) {
+    return data.card3Bullets;
+  }
+  return [data.card3Bullet1, data.card3Bullet2, data.card3Bullet3].filter(
+    b => b !== undefined && b !== null && String(b).trim() !== ''
+  );
 }
 
 export function renderBaseHeader(emailTitle, layoutOptions = {}) {
@@ -333,13 +381,34 @@ export const BLOCK_TEMPLATES = {
       card2Value: { type: "text", label: "Ficha 2 - Valor Principal" },
       card2Text: { type: "textarea", label: "Ficha 2 - Descripción (HTML permitido)" },
       card3Label: { type: "text", label: "Ficha Horarios - Etiqueta" },
-      card3Bullet1: { type: "text", label: "Horario - Viñeta 1 (HTML permitido)" },
-      card3Bullet2: { type: "text", label: "Horario - Viñeta 2 (HTML permitido)" },
       card3Footer: { type: "text", label: "Horario - Aclaración Final" },
       cardLabelColor: { type: "color", label: "Color de Etiquetas" },
       cardValueColor: { type: "color", label: "Color de Valores Principales" }
     },
-    render: (data) => `
+    render: (data) => {
+      const bullets = getGeneralInfoBullets(data).filter(b => b !== undefined && b !== null && String(b).trim() !== '');
+      const bulletsHtml = bullets.length > 0 ? `
+                <table width="100%" cellpadding="0" cellspacing="0" border="0">
+                  ${bullets.map(b => `
+                  <tr>
+                    <td width="5%" valign="top" style="color: ${data.cardValueColor || '#254194'}; font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">&bull;</td>
+                    <td width="95%" style="font-size: 13px; color: #475569; padding-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                      ${b}
+                    </td>
+                  </tr>`).join('')}
+                </table>` : '';
+
+      const card3LabelHtml = (data.card3Label && String(data.card3Label).trim()) ? `
+                <div style="font-size: 11px; font-weight: bold; color: ${data.cardLabelColor || '#974594'}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                  ${data.card3Label}
+                </div>` : '';
+
+      const card3FooterHtml = (data.card3Footer && String(data.card3Footer).trim()) ? `
+                <div style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+                  ${data.card3Footer}
+                </div>` : '';
+
+      return `
       <!-- Información General y Cursada -->
       <tr>
         <td style="padding: ${getBlockPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
@@ -387,32 +456,16 @@ export const BLOCK_TEMPLATES = {
           <table width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
             <tr>
               <td style="background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; padding: ${getCardPaddingCss('generalInfo', data)}; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                <div style="font-size: 11px; font-weight: bold; color: ${data.cardLabelColor || '#974594'}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                  ${data.card3Label}
-                </div>
-                <table width="100%" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td width="5%" valign="top" style="color: ${data.cardValueColor || '#254194'}; font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">&bull;</td>
-                    <td width="95%" style="font-size: 13px; color: #475569; padding-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                      ${data.card3Bullet1}
-                    </td>
-                  </tr>
-                  <tr>
-                    <td width="5%" valign="top" style="color: ${data.cardValueColor || '#254194'}; font-weight: bold; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">&bull;</td>
-                    <td width="95%" style="font-size: 13px; color: #475569; padding-bottom: 6px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                      ${data.card3Bullet2}
-                    </td>
-                  </tr>
-                </table>
+                ${card3LabelHtml}
+                ${bulletsHtml}
                 ${renderSubBoxes(data.subBoxes, 'card3')}
-                <div style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 8px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
-                  ${data.card3Footer}
-                </div>
+                ${card3FooterHtml}
               </td>
             </tr>
           </table>
         </td>
-      </tr>`
+      </tr>`;
+    }
   },
 
   targetAudience: {
@@ -1057,6 +1110,90 @@ export const BLOCK_TEMPLATES = {
       </tr>`
   },
 
+  customBox: {
+    name: "Caja Vacía / Libre",
+    schema: {
+      boxStyle: { type: "select", label: "Estilo de Caja", options: ["soft", "white", "transparent", "custom"] },
+      boxColor: { type: "color", label: "Color de la Caja (Paleta EEyN)" },
+      title: { type: "text", label: "Título (opcional)" },
+      titleColor: { type: "color", label: "Color del Título" },
+      content: { type: "textarea", label: "Contenido (HTML permitido)" },
+      footerNote: { type: "text", label: "Aclaración / Pie (opcional)" }
+    },
+    render: (data) => {
+      const fontStack = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+      const customPal = (data.boxStyle === 'custom' || (data.boxColor && /^#[0-9a-f]{6}$/i.test(data.boxColor.trim())))
+        ? getCustomAlertPalette(data.boxColor)
+        : null;
+
+      let tableStyle = 'background-color: #f5f7fb; border: 1px solid #c6d5ed; border-radius: 6px; border-collapse: separate;';
+      if (customPal) {
+        tableStyle = `background-color: ${customPal.bgColor}; border: 1px solid ${customPal.borderColor}; border-radius: 6px; border-collapse: separate;`;
+      } else if (data.boxStyle === 'white') {
+        tableStyle = 'background-color: #ffffff; border: 1px solid #e2e8f0; border-radius: 6px; border-collapse: separate;';
+      } else if (data.boxStyle === 'transparent') {
+        tableStyle = 'background-color: transparent; border: 0; border-collapse: separate;';
+      }
+
+      const hasTitle = !!(data.title && String(data.title).trim());
+      const hasContent = !!(data.content && String(data.content).trim());
+      const bullets = Array.isArray(data.bullets)
+        ? data.bullets.filter(b => b !== undefined && b !== null && String(b).trim() !== '')
+        : [];
+      const subBoxesHtml = renderSubBoxes(data.subBoxes);
+      const hasFooter = !!(data.footerNote && String(data.footerNote).trim());
+
+      const isEmpty = !hasTitle && !hasContent && bullets.length === 0 && !subBoxesHtml && !hasFooter;
+
+      const titleHtml = hasTitle ? `
+        <div style="font-size: 13px; font-weight: 700; color: ${data.titleColor || (customPal ? customPal.textColor : '#6a3189')}; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: ${hasContent || bullets.length > 0 || subBoxesHtml ? '8px' : '0'}; font-family: ${fontStack};">
+          ${data.title}
+        </div>` : '';
+
+      const contentHtml = hasContent ? `
+        <div style="font-size: 13.5px; color: #475569; line-height: 1.6; margin-bottom: ${bullets.length > 0 ? '8px' : '0'}; font-family: ${fontStack};">
+          ${data.content}
+        </div>` : '';
+
+      const bulletsHtml = bullets.length > 0 ? `
+        <table width="100%" cellpadding="0" cellspacing="0" border="0">
+          ${bullets.map(b => `
+          <tr>
+            <td width="5%" valign="top" style="color: ${data.titleColor || '#254194'}; font-weight: bold; font-family: ${fontStack};">&bull;</td>
+            <td width="95%" style="font-size: 13px; color: #475569; padding-bottom: 6px; font-family: ${fontStack};">${b}</td>
+          </tr>`).join('')}
+        </table>` : '';
+
+      const footerHtml = hasFooter ? `
+        <div style="font-size: 11px; color: #64748b; font-style: italic; margin-top: 8px; font-family: ${fontStack};">
+          ${data.footerNote}
+        </div>` : '';
+
+      const emptyPlaceholderHtml = isEmpty
+        ? `<div style="font-size: 12px; color: #94a3b8; font-style: italic; font-family: ${fontStack};">&nbsp;</div>`
+        : '';
+
+      return `
+      <!-- Caja Vacía / Libre -->
+      <tr>
+        <td style="padding: ${getBlockPaddingCss('customBox', data)}; font-family: ${fontStack};">
+          <table width="100%" cellpadding="0" cellspacing="0" border="0" style="${tableStyle}">
+            <tr>
+              <td style="padding: ${getCardPaddingCss('customBox', data)}; font-family: ${fontStack};">
+                ${titleHtml}
+                ${contentHtml}
+                ${bulletsHtml}
+                ${subBoxesHtml}
+                ${footerHtml}
+                ${emptyPlaceholderHtml}
+              </td>
+            </tr>
+          </table>
+        </td>
+      </tr>`;
+    }
+  },
+
   lineBreak: {
     name: "Salto",
     schema: {
@@ -1084,7 +1221,7 @@ export const DEFAULT_TEMPLATES = {
       {
         type: "header",
         data: {
-          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
           headerImageAlt: "Maestría en Finanzas - UNSAM"
         }
       },
@@ -1257,7 +1394,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -1287,7 +1424,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "header",
         data: {
-          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
           headerImageAlt: "Especialización en GETEC - UNSAM"
         }
       },
@@ -1418,7 +1555,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -1448,7 +1585,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "header",
         data: {
-          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
           headerImageAlt: "Maestría en Diseño y Gestión de la Tecnología y la Innovación - UNSAM"
         }
       },
@@ -1594,7 +1731,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -1624,7 +1761,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "header",
         data: {
-          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
           headerImageAlt: "Doctorado en Ciencias Económicas - UNSAM"
         }
       },
@@ -1765,7 +1902,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -1795,7 +1932,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "header",
         data: {
-          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
           headerImageAlt: "Doctorado en Economía de la Innovación - UNSAM"
         }
       },
@@ -1937,7 +2074,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -2011,7 +2148,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },
@@ -2624,7 +2761,7 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
       {
         type: "signature",
         data: {
-          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
           signatureImageAlt: "Firma y Contacto"
         }
       },

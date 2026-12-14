@@ -7,7 +7,8 @@ import {
   DEFAULT_LAYOUT_OPTIONS,
   BLOCK_DEFAULT_SPACING,
   SUBBOX_SUPPORTED_BLOCKS,
-  renderBaseHeader
+  renderBaseHeader,
+  getGeneralInfoBullets
 } from './templates.js';
 
 // Paleta de Colores Institucionales (Organizada por columnas en grilla de 4)
@@ -60,7 +61,7 @@ const btnResetBase = document.getElementById('btnResetBase');
 // Valores por defecto para la creación de nuevos bloques individuales
 const BLOCK_DEFAULTS = {
   header: {
-    headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991868/headmodificado_n6fnas.jpg",
+    headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
     headerImageAlt: "Encabezado UNSAM"
   },
   subheader: {
@@ -174,8 +175,8 @@ const BLOCK_DEFAULTS = {
     closingText: "Quedamos a tu entera disposición ante cualquier consulta.<br><br>Atentamente,"
   },
   signature: {
-    signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1713991851/signaturefooter_lxydwu.png",
-    signatureImageAlt: "Firma UNSAM"
+    signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
+    signatureImageAlt: "Secretaría de Posgrados - Escuela de Economía y Negocios - UNSAM"
   },
   footer: {
     linkedinUrl: "https://www.linkedin.com/school/unsam/",
@@ -184,10 +185,23 @@ const BLOCK_DEFAULTS = {
     webUrl: "https://unsam.edu.ar",
     copyright: "&copy; 2026 Escuela de Economía y Negocios - UNSAM. Todos los derechos reservados."
   },
+  customBox: {
+    boxStyle: "soft",
+    boxColor: "",
+    title: "",
+    titleColor: "#6a3189",
+    content: "",
+    footerNote: "",
+    bullets: [],
+    subBoxes: []
+  },
   lineBreak: {
     height: "20px"
   }
 };
+
+// Caché en memoria de plantillas base personalizadas sincronizadas con Cloudflare KV
+let cloudCustomBases = {};
 
 // Generador de UUID corto para instancias de bloques
 function generateId() {
@@ -195,7 +209,7 @@ function generateId() {
 }
 
 // INICIALIZACIÓN
-document.addEventListener('DOMContentLoaded', () => {
+document.addEventListener('DOMContentLoaded', async () => {
   setupBaseTemplatesSelector();
   setupAddBlockPanel();
   setupSortable();
@@ -206,7 +220,68 @@ document.addEventListener('DOMContentLoaded', () => {
   if (refreshHistoryBtn) {
     refreshHistoryBtn.addEventListener('click', loadHistory);
   }
+  await syncCustomBasesFromCloud();
 });
+
+// Sincronizar plantillas base personalizadas desde Cloudflare KV para respetar imágenes/cambios guardados
+async function syncCustomBasesFromCloud() {
+  try {
+    const res = await fetch('/api/base');
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data && data.success && data.bases && typeof data.bases === 'object') {
+      cloudCustomBases = data.bases;
+      let updatedCurrent = false;
+      Object.keys(cloudCustomBases).forEach(tplId => {
+        const cloudBase = cloudCustomBases[tplId];
+        const localRaw = localStorage.getItem(`custom_base_${tplId}`);
+        let localUpdated = 0;
+        if (localRaw) {
+          try { localUpdated = new Date(JSON.parse(localRaw).updatedAt || 0).getTime() || 0; } catch {}
+        }
+        const cloudUpdated = new Date(cloudBase.updatedAt || 0).getTime() || 0;
+        if (!localRaw || cloudUpdated >= localUpdated) {
+          localStorage.setItem(`custom_base_${tplId}`, JSON.stringify(cloudBase));
+          if (tplId === state.currentTemplateId) updatedCurrent = true;
+        }
+      });
+      setupBaseTemplatesSelector();
+      if (updatedCurrent) {
+        loadTemplate(state.currentTemplateId);
+      }
+    }
+  } catch (err) {
+    console.warn('No se pudieron sincronizar las plantillas base desde la nube:', err);
+  }
+}
+
+// Guardar plantilla base personalizada tanto en localStorage como en Cloudflare KV
+async function persistCustomBase(templateId, payload) {
+  localStorage.setItem(`custom_base_${templateId}`, JSON.stringify(payload));
+  cloudCustomBases[templateId] = payload;
+  try {
+    await fetch('/api/base', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+  } catch (err) {
+    console.warn('Plantilla base guardada solo en localStorage (nube no disponible):', err);
+  }
+}
+
+// Eliminar plantilla base personalizada de localStorage y de Cloudflare KV
+async function removeCustomBase(templateId) {
+  localStorage.removeItem(`custom_base_${templateId}`);
+  delete cloudCustomBases[templateId];
+  try {
+    await fetch(`/api/base?templateId=${encodeURIComponent(templateId)}`, {
+      method: 'DELETE'
+    });
+  } catch (err) {
+    console.warn('No se pudo eliminar plantilla base en la nube:', err);
+  }
+}
 
 // Obtener plantilla base efectiva (predeterminada o personalizada por el usuario)
 function getEffectiveBaseTemplate(templateId) {
@@ -214,19 +289,25 @@ function getEffectiveBaseTemplate(templateId) {
   const customData = localStorage.getItem(customKey);
   const defaultTpl = DEFAULT_TEMPLATES[templateId];
 
+  let parsed = null;
   if (customData) {
     try {
-      const parsed = JSON.parse(customData);
-      return {
-        name: (defaultTpl ? defaultTpl.name : templateId),
-        isCustomBase: true,
-        emailTitle: parsed.emailTitle || (defaultTpl ? defaultTpl.emailTitle : ''),
-        layout: parsed.layout || null,
-        blocks: parsed.blocks || []
-      };
+      parsed = JSON.parse(customData);
     } catch (e) {
       console.error('Error al parsear plantilla base personalizada:', e);
     }
+  } else if (cloudCustomBases[templateId]) {
+    parsed = cloudCustomBases[templateId];
+  }
+
+  if (parsed) {
+    return {
+      name: (defaultTpl ? defaultTpl.name : templateId),
+      isCustomBase: true,
+      emailTitle: parsed.emailTitle || (defaultTpl ? defaultTpl.emailTitle : ''),
+      layout: parsed.layout || null,
+      blocks: parsed.blocks || []
+    };
   }
 
   return defaultTpl;
@@ -402,7 +483,7 @@ function setupEventListeners() {
 }
 
 // Fijar el diseño actual del canvas como plantilla base
-function setCurrentDesignAsBase() {
+async function setCurrentDesignAsBase() {
   const templateId = state.currentTemplateId;
   const templateName = DEFAULT_TEMPLATES[templateId]?.name || templateId;
 
@@ -415,21 +496,21 @@ function setCurrentDesignAsBase() {
       updatedAt: new Date().toISOString()
     };
 
-    localStorage.setItem(`custom_base_${templateId}`, JSON.stringify(payload));
+    await persistCustomBase(templateId, payload);
     setupBaseTemplatesSelector();
     templateBaseSelector.value = templateId;
     updateResetBaseButtonVisibility();
-    showToast(`⭐ "${templateName}" fijada como Plantilla Base`, 'success');
+    showToast(`⭐ "${templateName}" fijada como Plantilla Base (local + nube)`, 'success');
   }
 }
 
 // Restablecer la plantilla base original por defecto
-function resetCurrentBaseTemplate() {
+async function resetCurrentBaseTemplate() {
   const templateId = state.currentTemplateId;
   const templateName = DEFAULT_TEMPLATES[templateId]?.name || templateId;
 
   if (confirm(`¿Estás seguro de restablecer la plantilla base original por defecto para "${templateName}"?`)) {
-    localStorage.removeItem(`custom_base_${templateId}`);
+    await removeCustomBase(templateId);
     setupBaseTemplatesSelector();
     templateBaseSelector.value = templateId;
     loadTemplate(templateId);
@@ -653,6 +734,14 @@ const ALERT_TYPE_LABELS = {
   custom: 'PERSONALIZADO (PALETA EEyN)'
 };
 
+// Etiquetas amigables para los estilos de Caja Vacía / Libre
+const BOX_STYLE_LABELS = {
+  soft: 'FONDO SUAVE CON BORDE',
+  white: 'FONDO BLANCO CON BORDE',
+  transparent: 'SIN FONDO NI BORDE (LIBRE)',
+  custom: 'COLOR PERSONALIZADO (PALETA EEyN)'
+};
+
 // Verifica si una cadena está completamente envuelta en un único <div style="text-align: ...">...</div>
 function getSingleAlignWrapper(str) {
   const trimmed = (str || '').trim();
@@ -849,7 +938,9 @@ function renderEditor() {
     const field = tplConfig.schema[key];
     const value = (block.type === 'alert' && key === 'alertType' && block.data.alertColor)
       ? 'custom'
-      : (block.data[key] || '');
+      : (block.type === 'customBox' && key === 'boxStyle' && block.data.boxColor)
+        ? 'custom'
+        : (block.data[key] || '');
     const wrapper = document.createElement('div');
     wrapper.className = "space-y-1.5";
 
@@ -860,9 +951,12 @@ function renderEditor() {
       inputHtml = `<textarea data-key="${key}" rows="4" class="w-full bg-editorDarkLighter border border-editorBorder hover:border-slate-500 focus:border-unsamPink text-slate-200 text-xs rounded-lg px-3 py-2 outline-none transition-colors resize-y">${escapeHtml(value)}</textarea>`;
     } else if (field.type === 'select') {
       const optionsHtml = field.options.map(opt => {
-        const optLabel = (block.type === 'alert' && key === 'alertType' && ALERT_TYPE_LABELS[opt])
-          ? ALERT_TYPE_LABELS[opt]
-          : opt.toUpperCase();
+        let optLabel = opt.toUpperCase();
+        if (block.type === 'alert' && key === 'alertType' && ALERT_TYPE_LABELS[opt]) {
+          optLabel = ALERT_TYPE_LABELS[opt];
+        } else if (block.type === 'customBox' && key === 'boxStyle' && BOX_STYLE_LABELS[opt]) {
+          optLabel = BOX_STYLE_LABELS[opt];
+        }
         return `<option value="${opt}" ${value === opt ? 'selected' : ''}>${optLabel}</option>`;
       }).join('');
       inputHtml = `<select data-key="${key}" class="w-full bg-editorDarkLighter border border-editorBorder text-slate-200 text-xs rounded-lg px-3 py-2 outline-none cursor-pointer">${optionsHtml}</select>`;
@@ -919,6 +1013,9 @@ function renderEditor() {
           if (block.type === 'alert' && key === 'alertColor') {
             block.data.alertType = 'custom';
           }
+          if (block.type === 'customBox' && key === 'boxColor') {
+            block.data.boxStyle = 'custom';
+          }
           debounceRender();
           renderEditor(); // Volver a pintar para reflejar selección
         });
@@ -936,6 +1033,11 @@ function renderEditor() {
             const alertSelect = dynamicBlockForm.querySelector('select[data-key="alertType"]');
             if (alertSelect) alertSelect.value = 'custom';
           }
+          if (block.type === 'customBox' && key === 'boxColor') {
+            block.data.boxStyle = 'custom';
+            const boxSelect = dynamicBlockForm.querySelector('select[data-key="boxStyle"]');
+            if (boxSelect) boxSelect.value = 'custom';
+          }
         }
         debounceRender();
       });
@@ -949,6 +1051,11 @@ function renderEditor() {
           block.data.alertType = 'custom';
           const alertSelect = dynamicBlockForm.querySelector('select[data-key="alertType"]');
           if (alertSelect) alertSelect.value = 'custom';
+        }
+        if (block.type === 'customBox' && key === 'boxColor') {
+          block.data.boxStyle = 'custom';
+          const boxSelect = dynamicBlockForm.querySelector('select[data-key="boxStyle"]');
+          if (boxSelect) boxSelect.value = 'custom';
         }
         debounceRender();
       });
@@ -971,6 +1078,20 @@ function renderEditor() {
             }
           } else {
             block.data.alertColor = '';
+          }
+          debounceRender();
+          renderEditor();
+          return;
+        }
+
+        // Sincronizar estilo de caja vacía con paleta de colores EEyN
+        if (block.type === 'customBox' && key === 'boxStyle') {
+          if (e.target.value === 'custom') {
+            if (!block.data.boxColor) {
+              block.data.boxColor = '#dfcce3';
+            }
+          } else {
+            block.data.boxColor = '';
           }
           debounceRender();
           renderEditor();
@@ -1239,6 +1360,102 @@ function renderEditor() {
     dynamicBlockForm.appendChild(tableEditorWrapper);
   }
 
+  // Helper reutilizable de barra de formato compacta (para viñetas y sub-cajas)
+  const buildMiniToolbar = (targetId) => `
+    <div class="flex flex-wrap items-center gap-1">
+      <button type="button" data-format-btn="strong" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Negrita">B</button>
+      <button type="button" data-format-btn="br" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer font-semibold" title="Salto de línea (br)">Salto</button>
+      <button type="button" data-format-btn="italic" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
+      <button type="button" data-format-btn="link" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace">🔗</button>
+      <button type="button" data-format-btn="list" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
+      <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
+      <button type="button" data-format-btn="align-left" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
+        <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+      </button>
+      <button type="button" data-format-btn="align-center" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Centrar">
+        <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="3.5" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="2" y="9" width="12" height="1.8" rx="0.5"/><rect x="4.5" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+      </button>
+      <button type="button" data-format-btn="align-right" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la derecha">
+        <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="6" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="3" y="9" width="12" height="1.8" rx="0.5"/><rect x="8" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
+      </button>
+      <button type="button" data-format-btn="align-justify" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Justificar">
+        <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="14" height="1.8" rx="0.5"/><rect x="1" y="9" width="14" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="14" height="1.8" rx="0.5"/></svg>
+      </button>
+    </div>
+  `;
+
+  // 11.B2 Gestor dinámico de viñetas (para Información General y Caja Vacía / Libre)
+  if (block.type === 'generalInfo' || block.type === 'customBox') {
+    const bulletKey = block.type === 'generalInfo' ? 'card3Bullets' : 'bullets';
+    if (!Array.isArray(block.data[bulletKey])) {
+      block.data[bulletKey] = block.type === 'generalInfo'
+        ? getGeneralInfoBullets(block.data).map(b => String(b))
+        : [];
+    }
+
+    const bulletsWrapper = document.createElement('div');
+    bulletsWrapper.className = "mt-5 border-t border-editorBorder pt-4 space-y-2.5";
+    bulletsWrapper.innerHTML = `
+      <div class="flex items-center justify-between">
+        <h3 class="text-xs font-bold text-slate-300 uppercase tracking-wider">${block.type === 'generalInfo' ? 'Viñetas (Horarios)' : 'Viñetas (opcional)'}</h3>
+        <button type="button" id="btnAddBoxBullet" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-editorBorder hover:border-slate-500 text-slate-200 text-[10px] font-semibold rounded transition-colors cursor-pointer">+ Viñeta</button>
+      </div>
+    `;
+
+    bulletsWrapper.querySelector('#btnAddBoxBullet').addEventListener('click', () => {
+      block.data[bulletKey].push('');
+      debounceRender();
+      renderEditor();
+    });
+
+    if (block.data[bulletKey].length === 0) {
+      const emptyMsg = document.createElement('p');
+      emptyMsg.className = "text-[11px] text-slate-500 italic";
+      emptyMsg.textContent = "Sin viñetas en esta caja. Usá «+ Viñeta» si deseás agregar una.";
+      bulletsWrapper.appendChild(emptyMsg);
+    }
+
+    block.data[bulletKey].forEach((bText, bIdx) => {
+      const bItem = document.createElement('div');
+      bItem.className = "bg-editorDarkLighter border border-editorBorder rounded-lg p-2.5 space-y-1.5";
+      bItem.innerHTML = `
+        <div class="flex items-center justify-between">
+          <span class="text-[10px] font-semibold text-slate-400">Viñeta ${bIdx + 1}</span>
+          <button type="button" data-delete-bullet="${bIdx}" class="text-[10px] text-slate-500 hover:text-red-400 font-semibold transition-colors cursor-pointer" title="Eliminar esta viñeta">✕ Eliminar</button>
+        </div>
+        ${buildMiniToolbar('bullet_' + bIdx)}
+        <input type="text" data-bullet-idx="${bIdx}" value="${escapeHtml(bText || '')}" placeholder="Texto de la viñeta (HTML permitido)" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none">
+      `;
+
+      const bInput = bItem.querySelector(`[data-bullet-idx="${bIdx}"]`);
+      updateAlignmentButtonsState(bItem, bInput.value);
+
+      bInput.addEventListener('input', (e) => {
+        block.data[bulletKey][bIdx] = e.target.value;
+        updateAlignmentButtonsState(bItem, e.target.value);
+        debounceRender();
+      });
+
+      bItem.querySelectorAll('[data-format-btn]').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+          e.preventDefault();
+          applyFormatting(bInput, e.currentTarget.dataset.formatBtn);
+        });
+      });
+
+      bItem.querySelector('[data-delete-bullet]').addEventListener('click', () => {
+        block.data[bulletKey].splice(bIdx, 1);
+        debounceRender();
+        renderEditor();
+        showToast('Viñeta eliminada', 'info');
+      });
+
+      bulletsWrapper.appendChild(bItem);
+    });
+
+    dynamicBlockForm.appendChild(bulletsWrapper);
+  }
+
   // 11.C Sub-cajas internas para bloques con cajas/tarjetas
   if (SUBBOX_SUPPORTED_BLOCKS.includes(block.type)) {
     if (!Array.isArray(block.data.subBoxes)) {
@@ -1260,8 +1477,8 @@ function renderEditor() {
         target: block.type === 'generalInfo' ? 'card3' : 'main',
         style: 'border-left',
         accentColor: '#6a3189',
-        title: 'DESTACADO / SUB-CAJA',
-        content: 'Ingresá aquí el contenido de esta sub-caja.'
+        title: '',
+        content: ''
       });
       debounceRender();
       renderEditor();
@@ -1271,37 +1488,16 @@ function renderEditor() {
     if (block.data.subBoxes.length === 0) {
       const emptyNote = document.createElement('p');
       emptyNote.className = "text-[11px] text-slate-500 italic";
-      emptyNote.textContent = "Sin sub-cajas. Usá «+ Sub-caja» para agregar un recuadro interno dentro de esta caja.";
+      emptyNote.textContent = "Sin sub-cajas. Usá «+ Sub-caja» para agregar un recuadro o línea de aclaración dentro de esta caja.";
       subBoxesWrapper.appendChild(emptyNote);
     }
-
-    const buildMiniToolbar = (targetId) => `
-      <div class="flex flex-wrap items-center gap-1">
-        <button type="button" data-format-btn="strong" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Negrita">B</button>
-        <button type="button" data-format-btn="br" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer font-semibold" title="Salto de línea (br)">Salto</button>
-        <button type="button" data-format-btn="italic" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
-        <button type="button" data-format-btn="link" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace">🔗</button>
-        <button type="button" data-format-btn="list" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
-        <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
-        <button type="button" data-format-btn="align-left" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
-          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
-        </button>
-        <button type="button" data-format-btn="align-center" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Centrar">
-          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="3.5" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="2" y="9" width="12" height="1.8" rx="0.5"/><rect x="4.5" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
-        </button>
-        <button type="button" data-format-btn="align-right" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la derecha">
-          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="6" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="3" y="9" width="12" height="1.8" rx="0.5"/><rect x="8" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
-        </button>
-        <button type="button" data-format-btn="align-justify" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Justificar">
-          <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="14" height="1.8" rx="0.5"/><rect x="1" y="9" width="14" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="14" height="1.8" rx="0.5"/></svg>
-        </button>
-      </div>
-    `;
 
     block.data.subBoxes.forEach((sb, sbIdx) => {
       const sbCard = document.createElement('div');
       sbCard.className = "bg-editorDarkLighter border border-editorBorder rounded-lg p-3 space-y-2.5";
 
+      const currentStyle = sb.style || 'border-left';
+      const usesColor = currentStyle === 'border-left' || currentStyle === 'boxed';
       const currentAccent = (sb.accentColor || '#6a3189').toLowerCase();
       const swatchesHtml = INSTITUTIONAL_COLORS.map(color => {
         const isSel = currentAccent === color.toLowerCase();
@@ -1319,6 +1515,19 @@ function renderEditor() {
         </div>
       ` : '';
 
+      const colorSectionHtml = usesColor ? `
+        <div>
+          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Color (Paleta EEyN)</label>
+          <div class="grid grid-cols-5 gap-1 mb-1.5">
+            ${swatchesHtml}
+          </div>
+          <div class="flex items-center space-x-1.5">
+            <input type="text" data-sb-field="accentColor" value="${escapeHtml(sb.accentColor || '#6a3189')}" placeholder="#6a3189" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] rounded px-2 py-1 outline-none">
+            <input type="color" data-sb-picker="accentColor" value="${/^#[0-9a-f]{6}$/i.test(sb.accentColor || '') ? sb.accentColor : '#6a3189'}" class="w-7 h-6 rounded border border-editorBorder bg-transparent cursor-pointer p-0">
+          </div>
+        </div>
+      ` : '';
+
       sbCard.innerHTML = `
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-bold text-unsamPink uppercase">Sub-caja ${sbIdx + 1}</span>
@@ -1330,26 +1539,19 @@ function renderEditor() {
         <div>
           <label class="block text-[10px] font-semibold text-slate-400 mb-1">Estilo visual</label>
           <select data-sb-field="style" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[11px] rounded px-2 py-1.5 outline-none cursor-pointer">
-            <option value="border-left" ${(sb.style || 'border-left') === 'border-left' ? 'selected' : ''}>Borde izquierdo destacado</option>
-            <option value="boxed" ${sb.style === 'boxed' ? 'selected' : ''}>Recuadro con fondo suave</option>
+            <option value="border-left" ${currentStyle === 'border-left' ? 'selected' : ''}>Borde izquierdo destacado</option>
+            <option value="boxed" ${currentStyle === 'boxed' ? 'selected' : ''}>Recuadro con fondo suave</option>
+            <option value="neutral" ${currentStyle === 'neutral' ? 'selected' : ''}>Sin color (recuadro neutro)</option>
+            <option value="span" ${currentStyle === 'span' ? 'selected' : ''}>Línea de aclaración (span / texto simple)</option>
           </select>
         </div>
 
-        <div>
-          <label class="block text-[10px] font-semibold text-slate-400 mb-1">Color (Paleta EEyN)</label>
-          <div class="grid grid-cols-5 gap-1 mb-1.5">
-            ${swatchesHtml}
-          </div>
-          <div class="flex items-center space-x-1.5">
-            <input type="text" data-sb-field="accentColor" value="${escapeHtml(sb.accentColor || '#6a3189')}" placeholder="#6a3189" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-[10px] rounded px-2 py-1 outline-none">
-            <input type="color" data-sb-picker="accentColor" value="${/^#[0-9a-f]{6}$/i.test(sb.accentColor || '') ? sb.accentColor : '#6a3189'}" class="w-7 h-6 rounded border border-editorBorder bg-transparent cursor-pointer p-0">
-          </div>
-        </div>
+        ${colorSectionHtml}
 
         <div class="space-y-1" data-sb-format-group="title">
           <label class="block text-[10px] font-semibold text-slate-400">Título (opcional)</label>
           ${buildMiniToolbar('title')}
-          <input type="text" data-sb-field="title" value="${escapeHtml(sb.title || '')}" placeholder="Ej. SEMANA PRESENCIAL INTENSIVA" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none">
+          <input type="text" data-sb-field="title" value="${escapeHtml(sb.title || '')}" placeholder="Ej. Aclaración o título opcional" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-200 text-xs rounded px-2.5 py-1.5 outline-none">
         </div>
 
         <div class="space-y-1" data-sb-format-group="content">
@@ -1392,6 +1594,11 @@ function renderEditor() {
         el.addEventListener('input', (e) => {
           const fieldName = e.target.dataset.sbField;
           block.data.subBoxes[sbIdx][fieldName] = e.target.value;
+          if (fieldName === 'style') {
+            debounceRender();
+            renderEditor();
+            return;
+          }
           if (fieldName === 'accentColor' && /^#[0-9a-f]{6}$/i.test(e.target.value) && sbColorPicker) {
             sbColorPicker.value = e.target.value;
           }
@@ -1886,7 +2093,7 @@ async function setHistoryItemAsBase(item) {
         updatedAt: new Date().toISOString()
       };
 
-      localStorage.setItem(`custom_base_${targetTemplateId}`, JSON.stringify(basePayload));
+      await persistCustomBase(targetTemplateId, basePayload);
       setupBaseTemplatesSelector();
 
       if (state.currentTemplateId === targetTemplateId) {
