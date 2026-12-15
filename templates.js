@@ -2776,6 +2776,34 @@ Quedarán exceptuados de dicha legalización los documentos emitidos en países 
         }
       }
     ]
+  },
+
+  plantilla_en_blanco: {
+    name: "En Blanco (Crear desde 0)",
+    emailTitle: "Nuevo Correo - EEyN UNSAM",
+    blocks: [
+      {
+        type: "header",
+        data: {
+          headerImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1782495483/unnamed_sc5anc.jpg",
+          headerImageAlt: "Cabecera Oficial - UNSAM"
+        }
+      },
+      {
+        type: "intro",
+        data: {
+          saludo: "Estimado/a {{nombre}},",
+          introText: "Escribí aquí el contenido de tu correo o agregá más bloques desde el panel izquierdo."
+        }
+      },
+      {
+        type: "signature",
+        data: {
+          signatureImageUrl: "https://res.cloudinary.com/dinnx4lo9/image/upload/v1789657920/PIE_DE_PAGINA_lavzbp.jpg",
+          signatureImageAlt: "Secretaría de Posgrados - Escuela de Economía y Negocios - UNSAM"
+        }
+      }
+    ]
   }
 };
 

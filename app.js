@@ -10,6 +10,7 @@ import {
   renderBaseHeader,
   getGeneralInfoBullets
 } from './templates.js';
+import { initMailingModule } from './mailing.js';
 
 // Paleta de Colores Institucionales (Organizada por columnas en grilla de 4)
 const INSTITUTIONAL_COLORS = [
@@ -202,6 +203,7 @@ const BLOCK_DEFAULTS = {
 
 // Caché en memoria de plantillas base personalizadas sincronizadas con Cloudflare KV
 let cloudCustomBases = {};
+let recentHistoryCache = [];
 
 // Generador de UUID corto para instancias de bloques
 function generateId() {
@@ -220,6 +222,23 @@ document.addEventListener('DOMContentLoaded', async () => {
   if (refreshHistoryBtn) {
     refreshHistoryBtn.addEventListener('click', loadHistory);
   }
+  initMailingModule({
+    getCompiledHTML: () => compileFinalHTML(),
+    getCurrentEmailTitle: () => state.emailTitle,
+    getCurrentTemplateId: () => state.currentTemplateId,
+    getEffectiveBaseTemplate: (id) => getEffectiveBaseTemplate(id),
+    getRecentHistory: () => recentHistoryCache,
+    loadBaseTemplate: (templateId) => {
+      state.currentTemplateId = templateId;
+      templateBaseSelector.value = templateId;
+      loadTemplate(templateId);
+    },
+    loadHistoryVersion: (id) => {
+      loadIdInput.value = id;
+      loadFromCloudflareKV();
+    },
+    showToast: (msg, type) => showToast(msg, type)
+  });
   await syncCustomBasesFromCloud();
 });
 
@@ -843,6 +862,8 @@ function applyFormatting(inputEl, formatType) {
     replacement = prefix + (selectedText || 'texto en negrita') + suffix;
   } else if (formatType === 'br') {
     replacement = '<br>';
+  } else if (formatType === 'nameTag') {
+    replacement = '{{nombre}}';
   } else if (formatType === 'italic') {
     prefix = '<em>';
     suffix = '</em>';
@@ -977,6 +998,7 @@ function renderEditor() {
             <button type="button" data-format-btn="italic" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
             <button type="button" data-format-btn="link" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace (Nueva ventana)">🔗</button>
             <button type="button" data-format-btn="list" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
+            <button type="button" data-format-btn="nameTag" data-target-key="${key}" class="px-1.5 py-0.5 text-[9px] bg-unsamPurple/40 hover:bg-unsamPurple text-pink-200 rounded border border-unsamPink/40 hover:text-white transition-colors cursor-pointer font-semibold" title="Insertar etiqueta de nombre del destinatario ({{nombre}})">+ Nombre</button>
             <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
             <button type="button" data-format-btn="align-left" data-target-key="${key}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
               <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
@@ -1368,6 +1390,7 @@ function renderEditor() {
       <button type="button" data-format-btn="italic" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] italic bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Cursiva">I</button>
       <button type="button" data-format-btn="link" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Enlace">🔗</button>
       <button type="button" data-format-btn="list" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Lista">• Lista</button>
+      <button type="button" data-format-btn="nameTag" data-sb-target="${targetId}" class="px-1.5 py-0.5 text-[9px] bg-unsamPurple/40 hover:bg-unsamPurple text-pink-200 rounded border border-unsamPink/40 hover:text-white transition-colors cursor-pointer font-semibold" title="Insertar etiqueta de nombre del destinatario ({{nombre}})">+ Nombre</button>
       <span class="w-px h-3.5 bg-slate-700 mx-0.5"></span>
       <button type="button" data-format-btn="align-left" data-sb-target="${targetId}" class="p-1 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded border border-slate-700 hover:text-white transition-colors cursor-pointer" title="Alinear a la izquierda">
         <svg class="w-3 h-3" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="1" y="2" width="14" height="1.8" rx="0.5"/><rect x="1" y="5.5" width="9" height="1.8" rx="0.5"/><rect x="1" y="9" width="12" height="1.8" rx="0.5"/><rect x="1" y="12.5" width="7" height="1.8" rx="0.5"/></svg>
@@ -1999,6 +2022,7 @@ async function loadHistory() {
 
   // Combinar y limitar a 30 elementos en total
   const combinedHistory = [...localHistory, ...cloudHistory].slice(0, 30);
+  recentHistoryCache = combinedHistory;
 
   historyListContainer.innerHTML = '';
 

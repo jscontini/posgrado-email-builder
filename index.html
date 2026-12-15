@@ -90,6 +90,13 @@
         </svg>
         <span>Guardar en Cloudflare</span>
       </button>
+
+      <button id="btnOpenMailing" class="flex items-center space-x-1.5 px-4 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg shadow-md transition-all" title="Enviar o programar correos individuales (1 a 1) desde Gmail">
+        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+        </svg>
+        <span>Enviar Mailing</span>
+      </button>
     </div>
   </header>
 
@@ -262,6 +269,232 @@
     </aside>
 
   </main>
+
+  <!-- MODAL DE MAILING 1 A 1 CON GMAIL -->
+  <div id="mailingModal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-3xl max-h-[90vh] bg-editorDark border border-editorBorder rounded-2xl shadow-2xl flex flex-col overflow-hidden">
+      <!-- Cabecera del Modal -->
+      <div class="px-6 py-4 border-b border-editorBorder flex items-center justify-between shrink-0 bg-slate-900/70">
+        <div class="flex items-center space-x-3">
+          <div class="w-9 h-9 rounded-xl bg-emerald-600/20 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 19l9 2-9-18-9 18 9-2zm0 0v-8"></path>
+            </svg>
+          </div>
+          <div>
+            <h2 class="text-sm font-outfit font-bold text-white flex items-center gap-2">
+              <span>Módulo de Mailing 1 a 1 (Gmail)</span>
+              <span id="mailingConnectionBadge" class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-400 border border-editorBorder font-semibold">Verificando...</span>
+            </h2>
+            <p class="text-[11px] text-slate-400">Cada destinatario recibe su propio correo individual (sin CC ni CCO). <span id="mailingQuotaBadge" class="text-emerald-400 font-semibold ml-1"></span></p>
+          </div>
+        </div>
+        <button id="btnCloseMailingModal" class="text-slate-400 hover:text-white p-1.5 rounded-lg hover:bg-slate-800 transition-colors cursor-pointer" title="Cerrar">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Pestañas del Modal -->
+      <div class="px-6 py-2.5 border-b border-editorBorder bg-editorDark flex items-center space-x-1.5 shrink-0">
+        <button type="button" data-mailing-tab="compose" class="px-3.5 py-1.5 text-xs font-semibold rounded-md bg-unsamPurple text-white shadow-sm transition-all cursor-pointer">
+          1. Redactar y Enviar
+        </button>
+        <button type="button" data-mailing-tab="campaigns" class="px-3.5 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-slate-200 transition-all cursor-pointer">
+          2. Programados e Historial
+        </button>
+        <button type="button" data-mailing-tab="config" class="px-3.5 py-1.5 text-xs font-medium rounded-md text-slate-400 hover:text-slate-200 transition-all cursor-pointer">
+          3. Conexión Gmail
+        </button>
+      </div>
+
+      <!-- Cuerpo del Modal -->
+      <div class="flex-1 overflow-y-auto p-6 space-y-5 min-h-0">
+
+        <!-- PANEL 1: REDACTAR Y ENVIAR / PROGRAMAR -->
+        <div data-mailing-panel="compose" class="space-y-5">
+
+          <!-- Selección de Plantilla -->
+          <div class="bg-editorDarkLighter border border-editorBorder rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <label class="text-xs font-bold text-slate-200 uppercase tracking-wider">Plantilla a enviar</label>
+              <button type="button" id="btnMailingCreateScratch" class="text-[11px] px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-editorBorder text-slate-200 rounded-md font-medium transition-colors cursor-pointer">
+                + Crear plantilla desde 0
+              </button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+              <label class="flex items-center space-x-2 bg-editorDark border border-editorBorder rounded-lg px-3 py-2 cursor-pointer hover:border-slate-500">
+                <input type="radio" name="mailingSourceMode" value="current" checked class="accent-unsamPink">
+                <span class="text-slate-200 font-medium">Diseño actual</span>
+              </label>
+              <label class="flex items-center space-x-2 bg-editorDark border border-editorBorder rounded-lg px-3 py-2 cursor-pointer hover:border-slate-500">
+                <input type="radio" name="mailingSourceMode" value="base" class="accent-unsamPink">
+                <span class="text-slate-200 font-medium">Otra plantilla base</span>
+              </label>
+              <label class="flex items-center space-x-2 bg-editorDark border border-editorBorder rounded-lg px-3 py-2 cursor-pointer hover:border-slate-500">
+                <input type="radio" name="mailingSourceMode" value="history" class="accent-unsamPink">
+                <span class="text-slate-200 font-medium">Versión guardada</span>
+              </label>
+            </div>
+
+            <div id="mailingBaseSelectWrap" class="hidden space-y-1.5">
+              <select id="mailingBaseSelect" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-xs rounded-lg px-3 py-2 outline-none cursor-pointer"></select>
+            </div>
+
+            <div id="mailingHistorySelectWrap" class="hidden space-y-1.5">
+              <select id="mailingHistorySelect" class="w-full bg-editorDark border border-editorBorder text-slate-200 text-xs rounded-lg px-3 py-2 outline-none cursor-pointer"></select>
+            </div>
+
+            <div class="flex items-center justify-between gap-2">
+              <div id="mailingPersonalizationStatus" class="flex-1 text-[11px] rounded-lg px-3 py-2 bg-slate-800/70 border border-editorBorder text-slate-400"></div>
+              <button type="button" id="btnLoadSourceInEditor" class="hidden shrink-0 px-3 py-2 bg-unsamBlue/40 hover:bg-unsamBlue border border-blue-500/40 text-blue-100 text-[11px] font-semibold rounded-lg transition-colors cursor-pointer" title="Abrir esta plantilla en el editor para modificar textos o insertar {{nombre}}">
+                Editar en el canvas
+              </button>
+            </div>
+          </div>
+
+          <!-- Asunto, Remitente y Fallback -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div class="space-y-1.5 sm:col-span-2">
+              <div class="flex items-center justify-between">
+                <label class="text-xs font-semibold text-slate-300">Asunto del correo</label>
+                <button type="button" id="btnInsertNameSubject" class="px-2 py-0.5 text-[10px] bg-unsamPurple/40 hover:bg-unsamPurple text-pink-200 rounded border border-unsamPink/40 font-semibold transition-colors cursor-pointer" title="Insertar {{nombre}} en el asunto">+ Nombre en Asunto</button>
+              </div>
+              <input type="text" id="mailingSubjectInput" placeholder="Ej. Maestría en Finanzas - Información de Postulación | EEyN UNSAM" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2.5 outline-none">
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300">Nombre visible del remitente</label>
+              <input type="text" id="mailingComposeSenderName" placeholder="Posgrados EEyN - UNSAM" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-xs font-semibold text-slate-300">Si un contacto NO tiene nombre (opcional)</label>
+              <input type="text" id="mailingFallbackName" placeholder="Vacío = limpia el espacio (ej. Estimado/a,)" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+            </div>
+          </div>
+
+          <!-- Destinatarios -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <label class="text-xs font-semibold text-slate-300">Destinatarios (1 por línea: solo mail o <code class="text-unsamPink">mail, Nombre</code>)</label>
+              <div class="flex items-center space-x-2">
+                <input type="file" id="mailingCsvInput" accept=".csv,.txt" class="hidden">
+                <button type="button" id="btnImportCsv" class="px-2.5 py-1 bg-slate-800 hover:bg-slate-700 border border-editorBorder text-slate-200 text-[11px] font-medium rounded-md transition-colors cursor-pointer">
+                  Importar CSV / TXT
+                </button>
+              </div>
+            </div>
+            <textarea id="mailingRecipientsInput" rows="5" placeholder="ejemplo1@gmail.com, María González&#10;ejemplo2@unsam.edu.ar&#10;Juan Pérez <juan@empresa.com>" class="w-full bg-editorDarkLighter border border-editorBorder focus:border-unsamPink text-slate-100 text-xs font-mono rounded-lg px-3 py-2.5 outline-none resize-y"></textarea>
+            <div id="mailingRecipientsStats" class="text-[11px] flex flex-wrap items-center gap-1.5"></div>
+          </div>
+
+          <!-- Envío de Prueba -->
+          <div class="bg-slate-900/60 border border-editorBorder rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center gap-2.5">
+            <span class="text-[11px] font-semibold text-slate-300 shrink-0">Prueba previa:</span>
+            <input type="email" id="mailingTestEmailInput" placeholder="tu.correo@unsam.edu.ar" class="flex-1 bg-editorDark border border-editorBorder text-slate-200 text-xs rounded-lg px-2.5 py-1.5 outline-none">
+            <input type="text" id="mailingTestNameInput" placeholder="Nombre prueba (ej. Julián)" class="w-full sm:w-40 bg-editorDark border border-editorBorder text-slate-200 text-xs rounded-lg px-2.5 py-1.5 outline-none">
+            <button type="button" id="btnSendTestEmail" class="px-3.5 py-1.5 bg-slate-700 hover:bg-slate-600 text-white text-xs font-semibold rounded-lg transition-colors shrink-0 cursor-pointer">
+              Enviar Prueba
+            </button>
+          </div>
+
+          <!-- Cuándo enviar -->
+          <div class="bg-editorDarkLighter border border-editorBorder rounded-xl p-4 space-y-3">
+            <label class="text-xs font-bold text-slate-200 uppercase tracking-wider block">Cuándo enviar</label>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <label class="flex items-center space-x-2 bg-editorDark border border-editorBorder rounded-lg px-3 py-2.5 cursor-pointer hover:border-slate-500">
+                <input type="radio" name="mailingSendMode" value="now" checked class="accent-emerald-500">
+                <div>
+                  <div class="text-slate-100 font-semibold">Enviar ahora</div>
+                  <div class="text-[10px] text-slate-400">Comienza inmediatamente (1 a 1 en tandas)</div>
+                </div>
+              </label>
+              <label class="flex items-center space-x-2 bg-editorDark border border-editorBorder rounded-lg px-3 py-2.5 cursor-pointer hover:border-slate-500">
+                <input type="radio" name="mailingSendMode" value="schedule" class="accent-unsamPink">
+                <div>
+                  <div class="text-slate-100 font-semibold">Programar fecha y hora</div>
+                  <div class="text-[10px] text-slate-400">Se envía automático desde Google aunque cierres la PC</div>
+                </div>
+              </label>
+            </div>
+
+            <div id="mailingScheduleWrap" class="hidden pt-1">
+              <label class="block text-[11px] font-semibold text-slate-300 mb-1">Fecha y hora de envío (Hora local Argentina)</label>
+              <input type="datetime-local" id="mailingScheduleInput" class="w-full sm:w-72 bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+            </div>
+          </div>
+
+          <!-- Botón Principal de Envío -->
+          <div class="flex justify-end pt-1">
+            <button type="button" id="btnSubmitMailing" class="px-5 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-xs font-bold rounded-xl shadow-lg transition-all cursor-pointer">
+              Enviar Mailing Ahora
+            </button>
+          </div>
+        </div>
+
+        <!-- PANEL 2: ENVÍOS PROGRAMADOS E HISTORIAL -->
+        <div data-mailing-panel="campaigns" class="hidden space-y-4">
+          <div class="flex items-center justify-between">
+            <div>
+              <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider">Campañas Programadas y Enviadas</h3>
+              <p class="text-[11px] text-slate-400">El historial completo también se guarda en tu Google Drive en la planilla <em>"Posgrado UNSAM - Cola de Mailing"</em>.</p>
+            </div>
+            <button type="button" id="btnRefreshCampaigns" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 border border-editorBorder text-slate-200 text-xs font-medium rounded-lg transition-colors cursor-pointer">
+              Actualizar
+            </button>
+          </div>
+          <div id="mailingCampaignsList" class="space-y-2.5">
+            <p class="text-xs text-slate-500 italic text-center py-6">Cargando campañas...</p>
+          </div>
+        </div>
+
+        <!-- PANEL 3: CONEXIÓN CON GMAIL (GOOGLE APPS SCRIPT) -->
+        <div data-mailing-panel="config" class="hidden space-y-5">
+          <div class="bg-editorDarkLighter border border-editorBorder rounded-xl p-4 space-y-3">
+            <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider">Credenciales del Puente Google Apps Script</h3>
+            <div class="space-y-1.5">
+              <label class="block text-[11px] font-semibold text-slate-300">URL de la Aplicación Web (termina en <code class="text-unsamPink">/exec</code>)</label>
+              <input type="url" id="mailingScriptUrlInput" placeholder="https://script.google.com/macros/s/AKfycb.../exec" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div class="space-y-1.5">
+                <label class="block text-[11px] font-semibold text-slate-300">Clave Secreta (<code class="text-unsamPink">SECRET_KEY</code>)</label>
+                <input type="password" id="mailingSecretKeyInput" placeholder="La misma que pusiste en el script" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+              </div>
+              <div class="space-y-1.5">
+                <label class="block text-[11px] font-semibold text-slate-300">Nombre por defecto del remitente</label>
+                <input type="text" id="mailingSenderNameInput" placeholder="Posgrados EEyN - UNSAM" class="w-full bg-editorDark border border-editorBorder focus:border-unsamPink text-slate-100 text-xs rounded-lg px-3 py-2 outline-none">
+              </div>
+            </div>
+            <div class="flex items-center justify-end pt-1">
+              <button type="button" id="btnSaveMailingConfig" class="px-4 py-2 bg-gradient-to-r from-unsamBlue to-unsamPurple hover:from-blue-600 hover:to-purple-700 text-white text-xs font-semibold rounded-lg shadow transition-all cursor-pointer">
+                Guardar y Probar Conexión
+              </button>
+            </div>
+          </div>
+
+          <div class="bg-slate-900/70 border border-editorBorder rounded-xl p-4 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <h3 class="text-xs font-bold text-slate-200 uppercase tracking-wider">Configuración rápida (1 sola vez — 100% gratis)</h3>
+              <button type="button" id="btnCopyAppsScript" class="px-3 py-1.5 bg-emerald-700 hover:bg-emerald-600 text-white text-[11px] font-semibold rounded-lg transition-colors cursor-pointer">
+                Copiar código de Google Apps Script
+              </button>
+            </div>
+            <ol class="list-decimal list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+              <li>Entrá a <a href="https://script.google.com" target="_blank" rel="noopener noreferrer" class="text-sky-400 underline font-semibold">script.google.com</a> con la cuenta de Gmail desde donde querés enviar (ej. <code>posgrado.eeyn@unsam.edu.ar</code>).</li>
+              <li>Hacé clic en <strong>Nuevo proyecto</strong>, borrá el contenido inicial y pegá el código que copiaste con el botón verde de arriba.</li>
+              <li>Cambiá la línea <code>SECRET_KEY = "CAMBIAR_POR_TU_CLAVE_SECRETA_UNSAM"</code> por una clave tuya y guardá (Ctrl+S).</li>
+              <li>Arriba a la derecha hacé clic en <strong>Implementar → Nueva implementación → Aplicación web</strong>, elegí Ejecutar como: <strong>Yo</strong> y Quién tiene acceso: <strong>Cualquier usuario</strong>, autorizá permisos y pegá la URL (<code>.../exec</code>) + tu clave acá arriba.</li>
+            </ol>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
 
   <!-- Notificaciones Toasts -->
   <div id="toastContainer" class="fixed bottom-5 right-5 z-50 space-y-2 pointer-events-none">
